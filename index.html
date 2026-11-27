@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Malda District — ADM WEIGHT Parts & Ticket Tracker</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0f4c81;
+      --primary-dark: #093256;
+      --accent: #0d9488;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+
+    header h1 { font-size: 1.15rem; font-weight: 700; }
+    header p { font-size: 0.82rem; opacity: 0.92; }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: rgba(255,255,255,0.18);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      transition: 0.15s ease;
+    }
+
+    button:hover { opacity: 0.92; }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+    .container {
+      max-width: 1240px;
+      margin: 20px auto;
+      padding: 0 16px 40px;
+    }
+
+    .login-wrapper {
+      max-width: 450px;
+      margin: 36px auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    .role-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 18px;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+    }
+
+    .role-tab {
+      background: transparent;
+      color: var(--text);
+      padding: 8px;
+      border-radius: 8px;
+    }
+
+    .role-tab.active {
+      background: var(--card);
+      color: var(--primary);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+
+    .form-group { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: #334155;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--primary);
+      border-color: var(--primary);
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .error-msg {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #fecaca;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .nav-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .nav-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .kpi-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+    .kpi-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .neg-val {
+      color: var(--danger);
+      background: var(--danger-bg);
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      display: inline-block;
+    }
+
+    .pos-val { color: var(--ok); font-weight: 700; }
+    .zero-val { color: var(--warn); font-weight: 700; }
+
+    .status-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: inline-block;
+    }
+
+    .pill-neg { background: var(--danger-bg); color: var(--danger); }
+    .pill-low { background: var(--warn-bg); color: var(--warn); }
+    .pill-ok  { background: var(--ok-bg); color: var(--ok); }
+
+    .hidden { display: none !important; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      z-index: 999;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.25s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Malda District — ADM WEIGHT Parts & Ticket Tracker</h1>
+      <p>WBPDS & WBPaddy Field Inventory, Staff Allocation & Faulty Ticket Deduction</p>
+    </div>
+    <div class="header-actions" id="headerSessionBar" style="display:none;">
+      <span class="badge" id="sessionUserBadge"></span>
+      <button class="btn-light btn-sm" onclick="exportJSON()">Backup JSON</button>
+      <button class="btn-light btn-sm" onclick="exportSummaryCSV()">Export CSV</button>
+      <button class="btn-danger btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="loginSection" class="login-wrapper">
+      <div class="role-switch">
+        <button type="button" class="role-tab active" id="tabAdminLogin" onclick="switchLoginRole('admin')">Admin Login</button>
+        <button type="button" class="role-tab" id="tabStaffLogin" onclick="switchLoginRole('staff')">Staff Login</button>
+      </div>
+
+      <div id="loginError" class="error-msg"></div>
+
+      <form id="adminLoginForm" onsubmit="handleAdminLogin(event)">
+        <h2 style="margin-bottom:12px;">Admin Panel Login</h2>
+        <div class="form-group">
+          <label for="adminPass">Admin Password</label>
+          <input type="password" id="adminPass" placeholder="Enter Admin Password" required />
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;">Login as Admin</button>
+        <p class="hint">Default Admin Password: <strong>Admin@123</strong></p>
+      </form>
+
+      <form id="staffLoginForm" class="hidden" onsubmit="handleStaffLogin(event)">
+        <h2 style="margin-bottom:12px;">Field Staff Login</h2>
+        <div class="form-group">
+          <label for="staffSelectLogin">Select Staff Name</label>
+          <select id="staffSelectLogin"></select>
+        </div>
+        <div class="form-group">
+          <label for="staffPass">Staff Password</label>
+          <input type="password" id="staffPass" placeholder="Enter your Staff Password" required />
+        </div>
+        <button type="submit" class="btn-accent" style="width:100%;">Login as Staff</button>
+        <p class="hint">Default Staff Password: <strong>Staff@123</strong></p>
+      </form>
+    </div>
+
+    <div id="appSection" class="hidden">
+      <div class="nav-tabs" id="navTabs"></div>
+      <div id="viewContainer"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = "malda_adm_weight_tracker_v2";
+
+    const DEFAULT_PARTS = [
+      "Visiontek GL11 e-PoS",
+      "Visiontek VA21 e-PoS",
+      "IRIS Scanner",
+      "NEP-100 Weighing Scale",
+      "NEP-200 Weighing Scale",
+      "NEP-3000 Heavy Scale",
+      "12V 2A Power Adapter",
+      "7.4V Li-ion Battery",
+      "Thermal Printer Head",
+      "Scale Load Cell",
+      "Scale Main Logic Motherboard",
+      "Scale 6V Rechargeable Battery"
+    ];
+
+    const DEFAULT_DATA = {
+      adminPassword: "Admin@123",
+      parts: DEFAULT_PARTS,
+      staff: [
+        { id: "STF-01", name: "Souvik Das", subDivision: "Malda Sadar", password: "Staff@123" },
+        { id: "STF-02", name: "Amitava Roy", subDivision: "Malda Sadar", password: "Staff@123" },
+        { id: "STF-03", name: "Bikash Mondal", subDivision: "Chanchal", password: "Staff@123" },
+        { id: "STF-04", name: "Rahul Saha", subDivision: "Chanchal", password: "Staff@123" },
+        { id: "STF-05", name: "Subir Sen", subDivision: "District HQ", password: "Staff@123" }
+      ],
+      receipts: [
+        { id: "REC-001", date: "2026-11-01", challan: "DC-ADM-101", part: "Visiontek GL11 e-PoS", qty: 20, remarks: "Initial ADM WEIGHT supply" },
+        { id: "REC-002", date: "2026-11-01", challan: "DC-ADM-101", part: "7.4V Li-ion Battery", qty: 30, remarks: "Initial ADM WEIGHT supply" },
+        { id: "REC-003", date: "2026-11-02", challan: "DC-ADM-102", part: "12V 2A Power Adapter", qty: 25, remarks: "Initial ADM WEIGHT supply" },
+        { id: "REC-004", date: "2026-11-03", challan: "DC-ADM-103", part: "NEP-100 Weighing Scale", qty: 10, remarks: "Paddy / PDS batch" }
+      ],
+      allocations: [
+        { id: "ALC-001", date: "2026-11-04", staffId: "STF-01", part: "Visiontek GL11 e-PoS", qty: 5, remarks: "Malda Sadar float" },
+        { id: "ALC-002", date: "2026-11-04", staffId: "STF-01", part: "7.4V Li-ion Battery", qty: 8, remarks: "Malda Sadar battery float" },
+        { id: "ALC-003", date: "2026-11-05", staffId: "STF-03", part: "12V 2A Power Adapter", qty: 6, remarks: "Chanchal float" }
+      ],
+      usages: [
+        { id: "USG-001", date: "2026-11-06", staffId: "STF-01", part: "Visiontek GL11 e-PoS", qty: 2, ticketId: "TKT-9001", reason: "Faulty / Bootloop replacement" }
+      ]
+    };
+
+    function cloneDefaultData() {
+      return JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+
+    let state = loadState();
+    let session = null;
+    let activeTab = "";
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return cloneDefaultData();
+        const parsed = JSON.parse(raw);
+        const base = cloneDefaultData();
+        return {
+          adminPassword: parsed.adminPassword || base.adminPassword,
+          parts: Array.isArray(parsed.parts) && parsed.parts.length ? parsed.parts : base.parts,
+          staff: Array.isArray(parsed.staff) && parsed.staff.length ? parsed.staff : base.staff,
+          receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
+          allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
+          usages: Array.isArray(parsed.usages) ? parsed.usages : []
+        };
+      } catch (e) {
+        return cloneDefaultData();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getStaffById(id) {
+      return state.staff.find(s => s.id === id);
+    }
+
+    function populateStaffLoginDropdown() {
+      const sel = document.getElementById("staffSelectLogin");
+      sel.innerHTML = state.staff
+        .map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.subDivision)})</option>`)
+        .join("");
+    }
+
+    function switchLoginRole(role) {
+      document.getElementById("loginError").style.display = "none";
+      const isAdmin = role === "admin";
+      document.getElementById("tabAdminLogin").classList.toggle("active", isAdmin);
+      document.getElementById("tabStaffLogin").classList.toggle("active", !isAdmin);
+      document.getElementById("adminLoginForm").classList.toggle("hidden", !isAdmin);
+      document.getElementById("staffLoginForm").classList.toggle("hidden", isAdmin);
+      if (!isAdmin) populateStaffLoginDropdown();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const pass = document.getElementById("adminPass").value;
+      const errEl = document.getElementById("loginError");
+      if (pass === state.adminPassword) {
+        errEl.style.display = "none";
+        session = { role: "admin" };
+        activeTab = "overview";
+        enterApp();
+        showToast("Admin Panel-এ স্বাগতম!");
+      } else {
+        errEl.textContent = "ভুল Admin Password! আবার চেষ্টা করুন।";
+        errEl.style.display = "block";
+      }
+    }
+
+    function handleStaffLogin(e) {
+      e.preventDefault();
+      const staffId = document.getElementById("staffSelectLogin").value;
+      const pass = document.getElementById("staffPass").value;
+      const errEl = document.getElementById("loginError");
+      const member = getStaffById(staffId);
+      if (member && member.password === pass) {
+        errEl.style.display = "none";
+        session = { role: "staff", staffId: member.id };
+        activeTab = "my_stock";
+        enterApp();
+        showToast(`${member.name} হিসেবে লগইন হয়েছে`);
+      } else {
+        errEl.textContent = "ভুল Staff Password! আবার চেষ্টা করুন।";
+        errEl.style.display = "block";
+      }
+    }
+
+    function logout() {
+      session = null;
+      activeTab = "";
+      document.getElementById("adminPass").value = "";
+      document.getElementById("staffPass").value = "";
+      document.getElementById("appSection").classList.add("hidden");
+      document.getElementById("headerSessionBar").style.display = "none";
+      document.getElementById("loginSection").classList.remove("hidden");
+      populateStaffLoginDropdown();
+    }
+
+    function enterApp() {
+      if (!session) return;
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("appSection").classList.remove("hidden");
+      document.getElementById("headerSessionBar").style.display = "flex";
+
+      const badge = document.getElementById("sessionUserBadge");
+      if (session.role === "admin") {
+        badge.textContent = "Role: ADMIN (District Coordinator)";
+      } else {
+        const stf = getStaffById(session.staffId);
+        badge.textContent = `Staff: ${stf ? stf.name : session.staffId} (${stf ? stf.subDivision : ""})`;
+      }
+
+      renderNavAndView();
+    }
+
+    function getStaffPartBalance(staffId, part) {
+      const issued = state.allocations
+        .filter(a => a.staffId === staffId && a.part === part)
+        .reduce((sum, a) => sum + Number(a.qty || 0), 0);
+      const used = state.usages
+        .filter(u => u.staffId === staffId && u.part === part)
+        .reduce((sum, u) => sum + Number(u.qty || 0), 0);
+      return { issued, used, balance: issued - used };
+    }
+
+    function getPartSummary(part) {
+      const received = state.receipts
+        .filter(r => r.part === part)
+        .reduce((sum, r) => sum + Number(r.qty || 0), 0);
+      const issuedToStaff = state.allocations
+        .filter(a => a.part === part)
+        .reduce((sum, a) => sum + Number(a.qty || 0), 0);
+      const usedInTickets = state.usages
+        .filter(u => u.part === part)
+        .reduce((sum, u) => sum + Number(u.qty || 0), 0);
+
+      const godownStock = received - issuedToStaff;
+      let staffNetFloat = 0;
+      state.staff.forEach(s => {
+        staffNetFloat += getStaffPartBalance(s.id, part).balance;
+      });
+      const netDistrictAvailable = received - usedInTickets;
+
+      return {
+        part,
+        received,
+        issuedToStaff,
+        usedInTickets,
+        godownStock,
+        staffNetFloat,
+        netDistrictAvailable
+      };
+    }
+
+    function formatQtyBadge(num) {
+      if (num < 0) return `<span class="neg-val">${num}</span>`;
+      if (num === 0) return `<span class="zero-val">0</span>`;
+      return `<span class="pos-val">${num}</span>`;
+    }
+
+    function renderNavAndView() {
+      if (!session) return;
+      const nav = document.getElementById("navTabs");
+      if (session.role === "admin") {
+        const tabs = [
+          { id: "overview", label: "District Stock & (-) Alert" },
+          { id: "receipts", label: "1. ADM WEIGHT Entry" },
+          { id: "allocate", label: "2. Staff Allocation" },
+          { id: "tickets", label: "3. Ticket / Faulty Log" },
+          { id: "staff_matrix", label: "Staff-wise Balance" },
+          { id: "settings", label: "Staff & Password Settings" }
+        ];
+        nav.innerHTML = tabs
+          .map(t => `<button class="nav-btn ${activeTab === t.id ? "active" : ""}" onclick="setTab('${t.id}')">${t.label}</button>`)
+          .join("");
+        renderAdminView();
+      } else {
+        const tabs = [
+          { id: "my_stock", label: "My Stock & (-) Balance" },
+          { id: "my_ticket_entry", label: "Ticket / Faulty Use Entry" },
+          { id: "my_history", label: "My History" }
+        ];
+        nav.innerHTML = tabs
+          .map(t => `<button class="nav-btn ${activeTab === t.id ? "active" : ""}" onclick="setTab('${t.id}')">${t.label}</button>`)
+          .join("");
+        renderStaffView();
+      }
+    }
+
+    function setTab(tabId) {
+      activeTab = tabId;
+      renderNavAndView();
+    }
+
+    function renderAdminView() {
+      const container = document.getElementById("viewContainer");
+      const summaries = state.parts.map(getPartSummary);
+
+      const totalReceived = summaries.reduce((a, b) => a + b.received, 0);
+      const totalGodown = summaries.reduce((a, b) => a + b.godownStock, 0);
+      const totalIssued = summaries.reduce((a, b) => a + b.issuedToStaff, 0);
+      const totalUsed = summaries.reduce((a, b) => a + b.usedInTickets, 0);
+
+      let negativeCount = 0;
+      state.staff.forEach(s => {
+        state.parts.forEach(p => {
+          if (getStaffPartBalance(s.id, p).balance < 0) negativeCount++;
+        });
+      });
+
+      const kpiHtml = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">ADM WEIGHT Received</div>
+            <div class="kpi-val">${totalReceived}</div>
+            <div class="kpi-sub">Total inward parts</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Godown Stock</div>
+            <div class="kpi-val">${formatQtyBadge(totalGodown)}</div>
+            <div class="kpi-sub">Received - Issued to Staff</div>
+          </div>
+          <div class="kpi-card">
+  
