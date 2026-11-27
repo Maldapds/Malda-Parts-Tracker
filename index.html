@@ -1,0 +1,3009 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Malda District Parts & Faulty Stock Tracker - ADM Weight</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Hind Siliguri', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .font-en {
+      font-family: 'Inter', 'Hind Siliguri', sans-serif;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+
+  <!-- Toast Banner Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-3 sm:px-0 pointer-events-none"></div>
+
+  <!-- Custom Confirmation Modal (replaces confirm()) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md w-full p-6 animate-fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 font-bold text-lg">!</div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="text-lg font-bold text-slate-900">নিশ্চিত করুন</h3>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+          <div id="confirm-extra-input-wrap" class="mt-3 hidden">
+            <label for="confirm-extra-input" class="block text-xs font-semibold text-slate-700 mb-1">কারণ / নোট (ঐচ্ছিক)</label>
+            <input id="confirm-extra-input" type="text" placeholder="যেমন: পার্টস এখনো হাতে পাইনি" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+          বাতিল করুন
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition cursor-pointer shadow-xs">
+          নিশ্চিত করুন
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Root -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONSTANTS & EXACT DOMAIN DATA (42 PARTS, STAFF & ADMIN)
+    // =========================================================================
+    const SESSION_STORAGE_KEY = 'malda_adm_session_v3';
+    const LOCAL_FALLBACK_KEY = 'malda_adm_live_fallback_v3';
+    const ADMIN_EMAIL = 'dc.adm.malda@gmail.com';
+    const LEDGER_DOC_ID = 'malda_district_ledger_v1';
+
+    // 8 Field Staff members + Tanmoy Pathak (Admin / Block Charge Coordinator)
+    const FIELD_STAFF_LIST = [
+      { id: 'staff_1', name: 'Ritam Halder', bnName: 'ঋতম হালদার', role: 'Field Staff' },
+      { id: 'staff_2', name: 'Zamil Akhtar', bnName: 'জামিল আখতার', role: 'Field Staff' },
+      { id: 'staff_3', name: 'Debraj Chakraborty', bnName: 'দেবরাজ চক্রবর্তী', role: 'Field Staff' },
+      { id: 'staff_4', name: 'Krishna Karmakar', bnName: 'কৃষ্ণ কর্মকার', role: 'Field Staff' },
+      { id: 'staff_5', name: 'Dipankar Chaudhuri', bnName: 'দীপঙ্কর চৌধুরী', role: 'Field Staff' },
+      { id: 'staff_6', name: 'Golam Forid', bnName: 'গোলাম ফরিদ', role: 'Field Staff' },
+      { id: 'staff_7', name: 'Mojahedul Islam', bnName: 'মোজাহেদুল ইসলাম', role: 'Field Staff' },
+      { id: 'staff_8', name: 'Zinnatul Islam', bnName: 'জিন্নাতুল ইসলাম', role: 'Field Staff' },
+      { id: 'staff_tanmoy', name: 'Tanmoy Pathak', bnName: 'তন্ময় পাঠক', role: 'Admin & Block Charge' }
+    ];
+
+    const COORDINATOR_STAFF = {
+      id: 'staff_tanmoy',
+      name: 'Tanmoy Pathak',
+      bnName: 'তন্ময় পাঠক',
+      role: 'Admin / District Coordinator & Block Charge'
+    };
+
+    // All 9 staff members (including Tanmoy Pathak) for allocation, staff portal & summaries
+    const ALL_STAFF_SLOTS = [...FIELD_STAFF_LIST];
+    // Exact 42 parts across GL11, VA21, and IRIS Scanner
+    const CATEGORIES = [
+      {
+        id: 'GL11',
+        label: 'GL11',
+        bnTitle: 'GL11 পার্টস',
+        enTitle: 'GL11 POS Parts',
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        parts: [
+          'Adaptor (GL11)',
+          'Printer (GL11)',
+          'Printer Gear (GL11)',
+          'Printer Roller (GL11)',
+          'Battery (GL11)',
+          'Display (GL11)',
+          'L1 Scanner (GL11)',
+          'Rubber Keypad (GL11)',
+          'Power Switch (GL11)',
+          'Keyboard CPU (GL11)',
+          'Analog Board (GL11)',
+          'Digital Board (GL11)',
+          'WIFI Module (GL11)'
+        ]
+      },
+      {
+        id: 'VA21',
+        label: 'VA21',
+        bnTitle: 'VA21 Android পার্টস',
+        enTitle: 'VA21 Android Device & Parts',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        parts: [
+          'VA21 Android Device',
+          'FPC Gold (VA21)',
+          'FPC Black (VA21)',
+          'Adaptor (VA21)',
+          'Charging Cable (VA21)',
+          'Printer (VA21)',
+          'Printer Roller (VA21)',
+          'Printer Cover Set (VA21)',
+          'WBPDS Display (VA21)',
+          'WBPADDY Display (VA21)',
+          'INDIAN BANK Display (VA21)',
+          'FERTILIZER Display (VA21)',
+          'L1 Scanner V400 (VA21)',
+          'L1 Scanner V600 (VA21)',
+          'Battery (VA21)',
+          'Power Switch (VA21)',
+          'Finger Print Scanner Cover (VA21)',
+          'WBPDS Mother Board (VA21)',
+          'WBPADDY Mother Board (VA21)',
+          'FERTILIZER Mother Board (VA21)',
+          'INDIAN BANK Mother Board (VA21)'
+        ]
+      },
+      {
+        id: 'IRIS',
+        label: 'IRIS Scanner',
+        bnTitle: 'IRIS Scanner পার্টস',
+        enTitle: 'IRIS Scanner & Accessories',
+        badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+        parts: [
+          'IRIS Scanner (Full Set)',
+          'Only IRIS Scanner',
+          'Goggle Front',
+          'Goggle Back',
+          'Goggle Shaft',
+          'IRIS All Accessories (F, B, S)',
+          'Type-C IRIS Cable (IRIS Scanner)',
+          'Type-A IRIS Cable (IRIS Scanner)'
+        ]
+      }
+    ];
+
+    const ALL_PARTS = CATEGORIES.flatMap((cat) =>
+      cat.parts.map((partName) => ({
+        name: partName,
+        categoryId: cat.id,
+        categoryLabel: cat.label
+      }))
+    );
+
+    // =========================================================================
+    // 2. FIREBASE INITIALIZATION & REAL-TIME SYNC SETUP
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'malda-adm-parts-tracker';
+    const firebaseConfigStr = typeof __firebase_config !== 'undefined' ? __firebase_config : '';
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : '';
+
+    let db = null;
+    let auth = null;
+    let currentAuthUser = null;
+    let cloudEnabled = false;
+    let syncStatus = 'initializing'; // 'initializing' | 'live' | 'local-only' | 'error'
+    let lastSyncedAt = null;
+    let unsubscribeSnapshot = null;
+    let isSavingLedger = false;
+    let pendingSaveQueued = false;
+
+    function createEmptyPartMap() {
+      const map = {};
+      for (const p of ALL_PARTS) {
+        map[p.name] = 0;
+      }
+      return map;
+    }
+
+    function createEmptyStaffAllocations() {
+      const alloc = {};
+      for (const s of ALL_STAFF_SLOTS) {
+        alloc[s.id] = {
+          good: createEmptyPartMap(),
+          faultyPending: createEmptyPartMap()
+        };
+      }
+      return alloc;
+    }
+
+    function defaultSession() {
+      return {
+        loggedIn: false,
+        role: 'admin', // 'admin' | 'staff'
+        email: ADMIN_EMAIL,
+        staffId: 'staff_1',
+        activeAdminTab: 'dashboard', // 'dashboard' | 'receive' | 'distribute' | 'approvals' | 'adm_return' | 'logs'
+        activeStaffTab: 'my_stock', // 'my_stock' | 'log_faulty' | 'return_request'
+        batchCategory: 'GL11',
+        searchQuery: '',
+        categoryFilter: 'ALL',
+        lowStockThreshold: 5
+      };
+    }
+
+    /**
+     * Clean Zero / Real Initial Ledger State.
+     * NEVER auto-seeds demo numbers on page load, login, logout, or zero reset.
+     */
+    function createCleanLedgerState(zeroedExplicitly = false) {
+      return {
+        revision: 1,
+        initializedByUser: true,
+        zeroedExplicitly: Boolean(zeroedExplicitly),
+        updatedAt: new Date().toISOString(),
+        maldaBufferGood: createEmptyPartMap(),
+        totalReceivedFromAdm: createEmptyPartMap(),
+        totalDistributedToStaff: createEmptyPartMap(),
+        maldaFaultyInOffice: createEmptyPartMap(),
+        totalFaultyReturnedToAdm: createEmptyPartMap(),
+        staffStock: createEmptyStaffAllocations(),
+        returnRequests: [],
+        activityLogs: [
+          {
+            id: 'log_init_' + Date.now(),
+            time: new Date().toISOString(),
+            actor: 'System',
+            type: 'CLEAN_START',
+            summary: zeroedExplicitly
+              ? 'সমস্ত স্টক শূন্য (0) করা হয়েছে এবং ক্লাউড/লাইভ লেজারে সংরক্ষিত হয়েছে'
+              : 'লাইভ লেজার প্রস্তুত (সব স্টক ০ থেকে শুরু)'
+          }
+        ]
+      };
+    }
+
+    function safeNonNegInt(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return Math.floor(n);
+    }
+
+    function normalizeLedger(raw = {}, baseExisting = null) {
+      const base = baseExisting ? cloneLedger(baseExisting) : createCleanLedgerState(false);
+      const src = raw && typeof raw === 'object' ? raw : {};
+
+      const next = {
+        revision: Math.max(safeNonNegInt(base.revision), safeNonNegInt(src.revision), 1),
+        initializedByUser: true,
+        zeroedExplicitly:
+          src.zeroedExplicitly !== undefined ? Boolean(src.zeroedExplicitly) : Boolean(base.zeroedExplicitly),
+        updatedAt: src.updatedAt || base.updatedAt || new Date().toISOString(),
+        maldaBufferGood: createEmptyPartMap(),
+        totalReceivedFromAdm: createEmptyPartMap(),
+        totalDistributedToStaff: createEmptyPartMap(),
+        maldaFaultyInOffice: createEmptyPartMap(),
+        totalFaultyReturnedToAdm: createEmptyPartMap(),
+        staffStock: createEmptyStaffAllocations(),
+        returnRequests: [],
+        activityLogs: []
+      };
+
+      for (const p of ALL_PARTS) {
+        const name = p.name;
+        next.totalReceivedFromAdm[name] =
+          src.totalReceivedFromAdm && Object.prototype.hasOwnProperty.call(src.totalReceivedFromAdm, name)
+            ? safeNonNegInt(src.totalReceivedFromAdm[name])
+            : safeNonNegInt(base.totalReceivedFromAdm?.[name]);
+
+        next.totalDistributedToStaff[name] =
+          src.totalDistributedToStaff && Object.prototype.hasOwnProperty.call(src.totalDistributedToStaff, name)
+            ? safeNonNegInt(src.totalDistributedToStaff[name])
+            : safeNonNegInt(base.totalDistributedToStaff?.[name]);
+
+        next.maldaBufferGood[name] =
+          src.maldaBufferGood && Object.prototype.hasOwnProperty.call(src.maldaBufferGood, name)
+            ? safeNonNegInt(src.maldaBufferGood[name])
+            : safeNonNegInt(base.maldaBufferGood?.[name]);
+
+        next.maldaFaultyInOffice[name] =
+          src.maldaFaultyInOffice && Object.prototype.hasOwnProperty.call(src.maldaFaultyInOffice, name)
+            ? safeNonNegInt(src.maldaFaultyInOffice[name])
+            : safeNonNegInt(base.maldaFaultyInOffice?.[name]);
+
+        next.totalFaultyReturnedToAdm[name] =
+          src.totalFaultyReturnedToAdm && Object.prototype.hasOwnProperty.call(src.totalFaultyReturnedToAdm, name)
+            ? safeNonNegInt(src.totalFaultyReturnedToAdm[name])
+            : safeNonNegInt(base.totalFaultyReturnedToAdm?.[name]);
+      }
+
+      for (const s of ALL_STAFF_SLOTS) {
+        const srcStaff = src.staffStock?.[s.id] || {};
+        const baseStaff = base.staffStock?.[s.id] || {};
+        for (const p of ALL_PARTS) {
+          const name = p.name;
+          next.staffStock[s.id].good[name] =
+            srcStaff.good && Object.prototype.hasOwnProperty.call(srcStaff.good, name)
+              ? safeNonNegInt(srcStaff.good[name])
+              : safeNonNegInt(baseStaff.good?.[name]);
+
+          next.staffStock[s.id].faultyPending[name] =
+            srcStaff.faultyPending && Object.prototype.hasOwnProperty.call(srcStaff.faultyPending, name)
+              ? safeNonNegInt(srcStaff.faultyPending[name])
+              : safeNonNegInt(baseStaff.faultyPending?.[name]);
+        }
+      }
+
+      const rawReqs = Array.isArray(src.returnRequests) ? src.returnRequests : Array.isArray(base.returnRequests) ? base.returnRequests : [];
+      next.returnRequests = rawReqs
+        .filter((r) => r && typeof r === 'object' && r.id && r.staffId)
+        .map((r) => {
+          const cleanItems = {};
+          if (r.items && typeof r.items === 'object') {
+            for (const [k, v] of Object.entries(r.items)) {
+              const qty = safeNonNegInt(v);
+              if (qty > 0) cleanItems[k] = qty;
+            }
+          }
+          return {
+            id: String(r.id),
+            staffId: String(r.staffId),
+            staffName: String(r.staffName || ''),
+            createdAt: r.createdAt || new Date().toISOString(),
+            status: ['pending', 'approved', 'rejected'].includes(r.status) ? r.status : 'pending',
+            note: String(r.note || ''),
+            reviewedAt: r.reviewedAt || null,
+            reviewedBy: r.reviewedBy || null,
+            rejectReason: r.rejectReason || '',
+            items: cleanItems
+          };
+        });
+
+      const rawLogs = Array.isArray(src.activityLogs) && src.activityLogs.length > 0
+        ? src.activityLogs
+        : Array.isArray(base.activityLogs) && base.activityLogs.length > 0
+        ? base.activityLogs
+        : createCleanLedgerState(false).activityLogs;
+
+      next.activityLogs = rawLogs
+        .filter((l) => l && typeof l === 'object')
+        .slice(0, 200)
+        .map((l, idx) => ({
+          id: String(l.id || `log_${idx}_${Date.now()}`),
+          time: l.time || new Date().toISOString(),
+          actor: String(l.actor || 'System'),
+          type: String(l.type || 'UPDATE'),
+          summary: String(l.summary || '')
+        }));
+
+      return next;
+    }
+
+    function cloneLedger(ledgerObj) {
+      return JSON.parse(JSON.stringify(ledgerObj));
+    }
+
+    function hasAnyNonZeroStock(ledgerObj) {
+      if (!ledgerObj) return false;
+      const maps = [
+        ledgerObj.maldaBufferGood,
+        ledgerObj.totalReceivedFromAdm,
+        ledgerObj.totalDistributedToStaff,
+        ledgerObj.maldaFaultyInOffice,
+        ledgerObj.totalFaultyReturnedToAdm
+      ];
+      for (const m of maps) {
+        if (!m) continue;
+        for (const v of Object.values(m)) {
+          if (safeNonNegInt(v) > 0) return true;
+        }
+      }
+      if (ledgerObj.staffStock) {
+        for (const st of Object.values(ledgerObj.staffStock)) {
+          for (const sub of [st?.good, st?.faultyPending]) {
+            if (!sub) continue;
+            for (const v of Object.values(sub)) {
+              if (safeNonNegInt(v) > 0) return true;
+            }
+          }
+        }
+      }
+      if (Array.isArray(ledgerObj.returnRequests) && ledgerObj.returnRequests.length > 0) {
+        return true;
+      }
+      return false;
+    }
+
+    function loadSession() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY + '_backup');
+        if (!raw) return defaultSession();
+        const parsed = JSON.parse(raw);
+        return {
+          ...defaultSession(),
+          ...parsed,
+          role: parsed.role === 'staff' ? 'staff' : 'admin',
+          email: ADMIN_EMAIL,
+          staffId: ALL_STAFF_SLOTS.some((s) => s.id === parsed.staffId) ? parsed.staffId : 'staff_1',
+          batchCategory: ['GL11', 'VA21', 'IRIS'].includes(parsed.batchCategory) ? parsed.batchCategory : 'GL11',
+          lowStockThreshold: safeNonNegInt(parsed.lowStockThreshold ?? 5)
+        };
+      } catch {
+        return defaultSession();
+      }
+    }
+
+    function saveSession() {
+      try {
+        const serialized = JSON.stringify(appState.session);
+        sessionStorage.setItem(SESSION_STORAGE_KEY, serialized);
+        localStorage.setItem(SESSION_STORAGE_KEY + '_backup', serialized);
+      } catch (err) {
+        console.error('Session save warning:', err);
+      }
+    }
+
+    function readLocalFallbackLedger() {
+      try {
+        const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+        if (!raw) return createCleanLedgerState(false);
+        return normalizeLedger(JSON.parse(raw));
+      } catch {
+        return createCleanLedgerState(false);
+      }
+    }
+
+    function writeLocalFallbackLedger(ledgerObj) {
+      try {
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(ledgerObj));
+      } catch (err) {
+        console.error('Local fallback write error:', err);
+      }
+    }
+
+    // Combined reactive app state
+    let appState = {
+      session: loadSession(),
+      ledger: readLocalFallbackLedger()
+    };
+
+    function getLedgerDocRef() {
+      if (!db) return null;
+      return doc(db, 'artifacts', appId, 'public', 'data', LEDGER_DOC_ID);
+    }
+
+    /**
+     * Atomically commits a state mutation function onto the latest ledger state,
+     * increments revision, writes to local cache + Firestore, and prevents race conditions.
+     */
+    async function commitLedgerMutation(mutatorFn, options = { silent: false }) {
+      const draft = normalizeLedger(appState.ledger);
+      const mutationResult = await mutatorFn(draft);
+      if (mutationResult === false) {
+        return false;
+      }
+
+      draft.revision = safeNonNegInt(draft.revision) + 1;
+      draft.initializedByUser = true;
+      draft.updatedAt = new Date().toISOString();
+
+      const committed = normalizeLedger(draft);
+      appState.ledger = committed;
+      writeLocalFallbackLedger(committed);
+      render();
+
+      await flushLedgerToCloud(committed, options);
+      return true;
+    }
+
+    async function flushLedgerToCloud(snapshotToWrite, options = { silent: false }) {
+      const payload = normalizeLedger(snapshotToWrite || appState.ledger);
+      writeLocalFallbackLedger(payload);
+
+      if (!cloudEnabled || !db || !currentAuthUser) {
+        syncStatus = 'local-only';
+        lastSyncedAt = new Date().toISOString();
+        updateSyncBadgeDom();
+        return;
+      }
+
+      if (isSavingLedger) {
+        pendingSaveQueued = true;
+        return;
+      }
+
+      isSavingLedger = true;
+      try {
+        const ref = getLedgerDocRef();
+        await setDoc(ref, payload, { merge: false });
+        syncStatus = 'live';
+        lastSyncedAt = new Date().toISOString();
+        updateSyncBadgeDom();
+      } catch (err) {
+        console.error('Firestore write failed:', err);
+        syncStatus = 'error';
+        updateSyncBadgeDom();
+        if (!options.silent) {
+          showToast('ক্লাউড সিঙ্কে সাময়িক সমস্যা হয়েছে, লোকাল স্টোরেজে এন্ট্রি সুরক্ষিত রাখা হয়েছে।', 'warning');
+        }
+      } finally {
+        isSavingLedger = false;
+        if (pendingSaveQueued) {
+          pendingSaveQueued = false;
+          await flushLedgerToCloud(appState.ledger, { silent: true });
+        }
+      }
+    }
+
+    async function initFirebaseAndSubscribe() {
+      if (!firebaseConfigStr) {
+        syncStatus = 'local-only';
+        render();
+        return;
+      }
+
+      try {
+        const firebaseConfig = JSON.parse(firebaseConfigStr);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (initialAuthToken) {
+          await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentAuthUser = auth.currentUser;
+        if (!currentAuthUser) {
+          await new Promise((resolve) => {
+            const unsub = onAuthStateChanged(auth, (u) => {
+              if (u) {
+                currentAuthUser = u;
+                unsub();
+                resolve();
+              }
+            });
+          });
+        }
+
+        cloudEnabled = true;
+        const ref = getLedgerDocRef();
+        const localCurrent = normalizeLedger(appState.ledger);
+        const snap = await getDoc(ref);
+
+        if (snap.exists()) {
+          const remoteNormalized = normalizeLedger(snap.data());
+          const localHasStock = hasAnyNonZeroStock(localCurrent);
+          const remoteHasStock = hasAnyNonZeroStock(remoteNormalized);
+          const localRev = safeNonNegInt(localCurrent.revision);
+          const remoteRev = safeNonNegInt(remoteNormalized.revision);
+
+          // Hydrate safely without ever wiping non-zero stock with empty remote/local state
+          if ((localHasStock && !remoteHasStock) || (localRev > remoteRev && localHasStock)) {
+            const merged = normalizeLedger(localCurrent, remoteNormalized);
+            merged.revision = Math.max(localRev, remoteRev) + 1;
+            appState.ledger = merged;
+            writeLocalFallbackLedger(merged);
+            await setDoc(ref, merged, { merge: false });
+          } else {
+            const merged = normalizeLedger(remoteNormalized, localHasStock ? localCurrent : null);
+            appState.ledger = merged;
+            writeLocalFallbackLedger(merged);
+          }
+        } else {
+          await setDoc(ref, localCurrent, { merge: false });
+          appState.ledger = localCurrent;
+          writeLocalFallbackLedger(localCurrent);
+        }
+
+        syncStatus = 'live';
+        lastSyncedAt = new Date().toISOString();
+        render();
+
+        if (unsubscribeSnapshot) unsubscribeSnapshot();
+        unsubscribeSnapshot = onSnapshot(
+          ref,
+          (docSnap) => {
+            if (!currentAuthUser || isSavingLedger) return;
+            if (docSnap.exists()) {
+              const incoming = normalizeLedger(docSnap.data());
+              const currentLocal = normalizeLedger(appState.ledger);
+              const incomingHasStock = hasAnyNonZeroStock(incoming);
+              const localHasStock = hasAnyNonZeroStock(currentLocal);
+
+              // Guard against an accidental empty snapshot clobbering active stock
+              if (!incomingHasStock && localHasStock && !incoming.zeroedExplicitly) {
+                return;
+              }
+              if (safeNonNegInt(incoming.revision) < safeNonNegInt(currentLocal.revision) && localHasStock) {
+                return;
+              }
+
+              appState.ledger = incoming;
+              writeLocalFallbackLedger(incoming);
+              syncStatus = 'live';
+              lastSyncedAt = new Date().toISOString();
+              render();
+            }
+          },
+          (err) => {
+            console.error('onSnapshot error:', err);
+            syncStatus = 'error';
+            updateSyncBadgeDom();
+          }
+        );
+      } catch (err) {
+        console.error('Firebase initialization failed:', err);
+        cloudEnabled = false;
+        syncStatus = 'local-only';
+        render();
+      }
+    }
+
+    function updateSyncBadgeDom() {
+      const badge = document.getElementById('live-sync-status-badge');
+      if (!badge) return;
+      if (syncStatus === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Live Cloud Sync</span>`;
+      } else if (syncStatus === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Local Cached (Retry)</span>`;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span><span>Local Storage Mode</span>`;
+      }
+    }
+
+    // =========================================================================
+    // 3. REAL-TIME METRICS & LOGGING ENGINE
+    // =========================================================================
+    function computeMetrics() {
+      const ledger = appState.ledger;
+      const perPart = {};
+      let sumReceived = 0;
+      let sumDistributed = 0;
+      let sumBufferGood = 0;
+      let sumFaultyWithStaff = 0;
+      let sumFaultyInOffice = 0;
+      let sumFaultyReturnedAdm = 0;
+      let sumStaffGood = 0;
+      let sumNetDistrictBalance = 0;
+
+      for (const p of ALL_PARTS) {
+        const name = p.name;
+        const received = Number(ledger.totalReceivedFromAdm?.[name] || 0);
+        const distributed = Number(ledger.totalDistributedToStaff?.[name] || 0);
+        const bufferGood = Number(ledger.maldaBufferGood?.[name] || 0);
+        const faultyInOffice = Number(ledger.maldaFaultyInOffice?.[name] || 0);
+        const faultyReturnedAdm = Number(ledger.totalFaultyReturnedToAdm?.[name] || 0);
+
+        let staffGood = 0;
+        let faultyWithStaff = 0;
+
+        for (const s of ALL_STAFF_SLOTS) {
+          staffGood += Number(ledger.staffStock?.[s.id]?.good?.[name] || 0);
+          faultyWithStaff += Number(ledger.staffStock?.[s.id]?.faultyPending?.[name] || 0);
+        }
+
+        const netDistrictHolding = bufferGood + staffGood + faultyWithStaff + faultyInOffice;
+
+        perPart[name] = {
+          name,
+          categoryId: p.categoryId,
+          categoryLabel: p.categoryLabel,
+          received,
+          distributed,
+          bufferGood,
+          staffGood,
+          faultyWithStaff,
+          faultyInOffice,
+          faultyReturnedAdm,
+          netDistrictHolding
+        };
+
+        sumReceived += received;
+        sumDistributed += distributed;
+        sumBufferGood += bufferGood;
+        sumFaultyWithStaff += faultyWithStaff;
+        sumFaultyInOffice += faultyInOffice;
+        sumFaultyReturnedAdm += faultyReturnedAdm;
+        sumStaffGood += staffGood;
+        sumNetDistrictBalance += netDistrictHolding;
+      }
+
+      const pendingRequestsCount = (ledger.returnRequests || []).filter((r) => r.status === 'pending').length;
+
+      return {
+        perPart,
+        totals: {
+          sumReceived,
+          sumDistributed,
+          sumBufferGood,
+          sumStaffGood,
+          sumFaultyWithStaff,
+          sumFaultyInOffice,
+          sumFaultyReturnedAdm,
+          sumNetDistrictBalance,
+          pendingRequestsCount
+        }
+    function addLog(ledgerObj, actor, type, summary) {
+      if (!Array.isArray(ledgerObj.activityLogs)) {
+        ledgerObj.activityLogs = [];
+      }
+      ledgerObj.activityLogs.unshift({
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        time: new Date().toISOString(),
+        actor,
+        type,
+        summary
+      });
+      if (ledgerObj.activityLogs.length > 200) {
+        ledgerObj.activityLogs.length = 200;
+      }
+    }
+
+    // =========================================================================
+    // 4. UI FEEDBACK HELPERS (TOAST & CUSTOM MODAL - NO alert() OR confirm())
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+
+      const badgeText = {
+        success: '✓',
+        error: '✕',
+        warning: '!',
+        info: 'i'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium animate-fade-in ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <span class="w-6 h-6 rounded-full bg-white/15 flex items-center justify-center font-bold shrink-0">${badgeText[type] || 'i'}</span>
+        <span class="flex-1 leading-snug">${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3400);
+    }
+
+    function openConfirmModal({ title, message, okText = 'নিশ্চিত করুন', cancelText = 'বাতিল করুন', showReasonInput = false, okVariant = 'primary' }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        const inputWrap = document.getElementById('confirm-extra-input-wrap');
+        const inputEl = document.getElementById('confirm-extra-input');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        okBtn.textContent = okText;
+        cancelBtn.textContent = cancelText;
+
+        okBtn.className = okVariant === 'danger'
+          ? 'px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition cursor-pointer shadow-xs'
+          : 'px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition cursor-pointer shadow-xs';
+
+        if (showReasonInput) {
+          inputWrap.classList.remove('hidden');
+          inputEl.value = '';
+        } else {
+          inputWrap.classList.add('hidden');
+          inputEl.value = '';
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (confirmed) => {
+          const reason = inputEl.value.trim();
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve({ confirmed, reason });
+        };
+
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatDateBn(isoString) {
+      try {
+        const d = new Date(isoString);
+        return d.toLocaleString('bn-IN', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch {
+        return isoString;
+      }
+    }
+
+    // =========================================================================
+    // 5. BUSINESS LOGIC ACTIONS (PERMANENTLY SAVED TO FIREBASE & LOCAL CACHE)
+    // =========================================================================
+    function getSelectedStaff() {
+      return ALL_STAFF_SLOTS.find((s) => s.id === appState.session.staffId) || FIELD_STAFF_LIST[0];
+    }
+
+    async function handleReceiveFromAdm(entries) {
+      let totalAdded = 0;
+      const summaryParts = [];
+
+      for (const [partName, rawQty] of Object.entries(entries)) {
+        const qty = safeNonNegInt(rawQty);
+        if (qty > 0) {
+          totalAdded += qty;
+          summaryParts.push(`${partName} (+${qty})`);
+        }
+      }
+
+      if (totalAdded <= 0) {
+        showToast('অন্তত ১টি পার্টসের পরিমাণ লিখুন।', 'warning');
+        return false;
+      }
+
+      await commitLedgerMutation((draft) => {
+        draft.zeroedExplicitly = false;
+        for (const [partName, rawQty] of Object.entries(entries)) {
+          const qty = safeNonNegInt(rawQty);
+          if (qty > 0) {
+            draft.totalReceivedFromAdm[partName] = safeNonNegInt(draft.totalReceivedFromAdm[partName]) + qty;
+            draft.maldaBufferGood[partName] = safeNonNegInt(draft.maldaBufferGood[partName]) + qty;
+          }
+        }
+        addLog(
+          draft,
+          `Admin (${ADMIN_EMAIL})`,
+          'RECEIVE_ADM',
+          `ADM Weight থেকে ${totalAdded}টি পার্টস রিসিভ ও মালদা বাফার স্টকে যুক্ত: ${summaryParts.slice(0, 4).join(', ')}${summaryParts.length > 4 ? '...' : ''}`
+        );
+        return true;
+      });
+
+      showToast(`${totalAdded}টি পার্টস মালদা বাফার স্টকে সংরক্ষিত হয়েছে।`, 'success');
+      return true;
+    }
+
+    async function handleDistributeToStaff(staffId, entries) {
+      const staff = ALL_STAFF_SLOTS.find((s) => s.id === staffId);
+      if (!staff) return false;
+
+      let totalIssued = 0;
+      const summaryParts = [];
+      const errors = [];
+
+      for (const [partName, rawQty] of Object.entries(entries)) {
+        const qty = safeNonNegInt(rawQty);
+        if (qty > 0) {
+          const available = safeNonNegInt(appState.ledger.maldaBufferGood[partName]);
+          if (qty > available) {
+            errors.push(`${partName}: মালদা বাফার স্টকে আছে ${available}টি, চেয়েছেন ${qty}টি`);
+          } else {
+            totalIssued += qty;
+            summaryParts.push(`${partName} (${qty})`);
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        showToast(`স্টক অপর্যাপ্ত! ${errors[0]}`, 'error');
+        return false;
+      }
+
+      if (totalIssued <= 0) {
+        showToast('বণ্টনের জন্য অন্তত ১টি পার্টসের সংখ্যা দিন।', 'warning');
+        return false;
+      }
+
+      await commitLedgerMutation((draft) => {
+        for (const [partName, rawQty] of Object.entries(entries)) {
+          const qty = safeNonNegInt(rawQty);
+          if (qty > 0) {
+            const available = safeNonNegInt(draft.maldaBufferGood[partName]);
+            draft.maldaBufferGood[partName] = Math.max(0, available - qty);
+            draft.totalDistributedToStaff[partName] = safeNonNegInt(draft.totalDistributedToStaff[partName]) + qty;
+            draft.staffStock[staffId].good[partName] = safeNonNegInt(draft.staffStock[staffId].good[partName]) + qty;
+          }
+        }
+        addLog(
+          draft,
+          `Admin (${ADMIN_EMAIL})`,
+          'DISTRIBUTE',
+          `${staff.name} (${staff.bnName})-কে ${totalIssued}টি পার্টস ইস্যু করা হয়েছে: ${summaryParts.slice(0, 4).join(', ')}${summaryParts.length > 4 ? '...' : ''}`
+        );
+        return true;
+      });
+
+      showToast(`${staff.name}-এর কাছে ${totalIssued}টি পার্টস ইস্যু হয়েছে এবং মালদা স্টক থেকে মাইনাস হয়েছে।`, 'success');
+      return true;
+    }
+
+    async function handleStaffLogFaulty(staffId, entries) {
+      const staff = ALL_STAFF_SLOTS.find((s) => s.id === staffId);
+      if (!staff) return false;
+
+      const errors = [];
+      let totalFaulty = 0;
+      const summaryParts = [];
+
+      for (const [partName, rawQty] of Object.entries(entries)) {
+        const qty = safeNonNegInt(rawQty);
+        if (qty > 0) {
+          const heldGood = safeNonNegInt(appState.ledger.staffStock?.[staffId]?.good?.[partName]);
+          if (qty > heldGood) {
+            errors.push(`${partName}: আপনার কাছে ভালো পার্টস আছে ${heldGood}টি, ফল্টি লিখেছেন ${qty}টি`);
+          } else {
+            totalFaulty += qty;
+            summaryParts.push(`${partName} (${qty})`);
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        showToast(`আপনার হাতে থাকা পার্টসের চেয়ে বেশি ফল্টি লেখা যাবে না! ${errors[0]}`, 'error');
+        return false;
+      }
+
+      if (totalFaulty <= 0) {
+        showToast('ফল্টি হিসেবে গণনা করার জন্য অন্তত ১টি পার্টসের সংখ্যা লিখুন।', 'warning');
+        return false;
+      }
+
+      await commitLedgerMutation((draft) => {
+        for (const [partName, rawQty] of Object.entries(entries)) {
+          const qty = safeNonNegInt(rawQty);
+          if (qty > 0) {
+            const heldGood = safeNonNegInt(draft.staffStock[staffId].good[partName]);
+            draft.staffStock[staffId].good[partName] = Math.max(0, heldGood - qty);
+            draft.staffStock[staffId].faultyPending[partName] =
+              safeNonNegInt(draft.staffStock[staffId].faultyPending[partName]) + qty;
+          }
+        }
+        addLog(
+          draft,
+          staff.name,
+          'STAFF_FAULTY',
+          `${staff.name} ${totalFaulty}টি পার্টস ফল্টি হিসেবে আপডেট করেছেন: ${summaryParts.join(', ')}`
+        );
+        return true;
+      });
+
+      showToast(`${totalFaulty}টি পার্টস আপনার ফল্টি কাউন্টে সংরক্ষিত হয়েছে।`, 'success');
+      return true;
+    }
+
+    async function handleStaffReturnRequest(staffId, entries, note = '') {
+      const staff = ALL_STAFF_SLOTS.find((s) => s.id === staffId);
+      if (!staff) return false;
+
+      const alreadyRequested = {};
+      for (const req of appState.ledger.returnRequests || []) {
+        if (req.staffId === staffId && req.status === 'pending') {
+          for (const [pName, q] of Object.entries(req.items || {})) {
+            alreadyRequested[pName] = safeNonNegInt(alreadyRequested[pName]) + safeNonNegInt(q);
+          }
+        }
+      }
+
+      const validItems = {};
+      let totalCount = 0;
+
+      for (const [partName, rawQty] of Object.entries(entries)) {
+        const qty = safeNonNegInt(rawQty);
+        if (qty > 0) {
+          const faultyHeld = safeNonNegInt(appState.ledger.staffStock?.[staffId]?.faultyPending?.[partName]);
+          const pendingReqQty = safeNonNegInt(alreadyRequested[partName]);
+          const availableToRequest = Math.max(0, faultyHeld - pendingReqQty);
+
+          if (qty > faultyHeld) {
+            showToast(`${partName}: আপনার কাছে ফল্টি আছে ${faultyHeld}টি, কিন্তু ফেরতের রিকোয়েস্ট দিয়েছেন ${qty}টির।`, 'error');
+            return false;
+          }
+          if (qty > availableToRequest) {
+            showToast(`${partName}: ইতিমধ্যে ${pendingReqQty}টির পেন্ডিং রিকোয়েস্ট আছে। অবশিষ্ট ${availableToRequest}টির বেশি রিকোয়েস্ট দেওয়া যাবে না।`, 'error');
+            return false;
+          }
+          validItems[partName] = qty;
+          totalCount += qty;
+        }
+      }
+
+      if (totalCount <= 0) {
+        showToast('মালদা অফিসে ফেরত পাঠানোর রিকোয়েস্টে অন্তত ১টি ফল্টি পার্টসের সংখ্যা দিন।', 'warning');
+        return false;
+      }
+
+      await commitLedgerMutation((draft) => {
+        const newReq = {
+          id: 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          staffId: staff.id,
+          staffName: staff.name,
+          createdAt: new Date().toISOString(),
+          status: 'pending',
+          note: String(note || '').trim(),
+          items: validItems
+        };
+        draft.returnRequests.unshift(newReq);
+        addLog(
+          draft,
+          staff.name,
+          'RETURN_REQUEST',
+          `${staff.name} ${totalCount}টি ফল্টি পার্টস মালদা অফিসে ফেরতের অ্যাপ্রুভাল রিকোয়েস্ট পাঠিয়েছেন।`
+        );
+        return true;
+      });
+
+      showToast(`অ্যাডমিনের কাছে ${totalCount}টি ফল্টি পার্টস ফেরতের রিকোয়েস্ট পাঠানো হয়েছে।`, 'info');
+      return true;
+    }
+
+    async function handleApproveReturnRequest(requestId) {
+      const req = (appState.ledger.returnRequests || []).find((r) => r.id === requestId);
+      if (!req || req.status !== 'pending') return;
+
+      const totalItems = Object.values(req.items || {}).reduce((a, b) => a + safeNonNegInt(b), 0);
+      const { confirmed } = await openConfirmModal({
+        title: 'ফল্টি রিটার্ন অ্যাপ্রুভ করুন',
+        message: `${req.staffName}-এর ${totalItems}টি ফল্টি পার্টস সত্যিই মালদা অফিসে জমা পড়েছে? অ্যাপ্রুভ করলে পার্টসগুলো "Faulty in Malda Office" স্টকে যুক্ত হবে।`,
+        okText: 'হ্যাঁ, অ্যাপ্রুভ করুন',
+        cancelText: 'বাতিল'
+      });
+
+      if (!confirmed) return;
+
+      for (const [partName, rawQty] of Object.entries(req.items || {})) {
+        const qty = safeNonNegInt(rawQty);
+        const held = safeNonNegInt(appState.ledger.staffStock?.[req.staffId]?.faultyPending?.[partName]);
+        if (qty > held) {
+          showToast(`ত্রুটি: ${req.staffName}-এর কাছে ${partName} ফল্টি স্টকে ${held}টি আছে (রিকোয়েস্ট ${qty}টি)।`, 'error');
+          return;
+        }
+      }
+
+      await commitLedgerMutation((draft) => {
+        const targetReq = draft.returnRequests.find((r) => r.id === requestId);
+        if (!targetReq || targetReq.status !== 'pending') return false;
+
+        for (const [partName, rawQty] of Object.entries(targetReq.items || {})) {
+          const qty = safeNonNegInt(rawQty);
+          if (qty > 0) {
+            const held = safeNonNegInt(draft.staffStock[targetReq.staffId].faultyPending[partName]);
+            draft.staffStock[targetReq.staffId].faultyPending[partName] = Math.max(0, held - qty);
+            draft.maldaFaultyInOffice[partName] = safeNonNegInt(draft.maldaFaultyInOffice[partName]) + qty;
+          }
+        }
+
+        targetReq.status = 'approved';
+        targetReq.reviewedAt = new Date().toISOString();
+        targetReq.reviewedBy = ADMIN_EMAIL;
+
+        addLog(
+          draft,
+          `Admin (${ADMIN_EMAIL})`,
+          'APPROVE_RETURN',
+          `${targetReq.staffName}-এর ${totalItems}টি ফল্টি পার্টস ফেরত রিকোয়েস্ট অ্যাপ্রুভ করা হয়েছে এবং মালদা অফিসে যুক্ত হয়েছে।`
+        );
+        return true;
+      });
+
+      showToast(`${req.staffName}-এর ${totalItems}টি ফল্টি পার্টস অ্যাপ্রুভ হয়ে সংরক্ষিত হয়েছে।`, 'success');
+    }
+
+    async function handleRejectReturnRequest(requestId) {
+      const req = (appState.ledger.returnRequests || []).find((r) => r.id === requestId);
+      if (!req || req.status !== 'pending') return;
+
+      const { confirmed, reason } = await openConfirmModal({
+        title: 'ফল্টি রিটার্ন রিকোয়েস্ট বাতিল করুন',
+        message: `${req.staffName}-এর এই ফেরত রিকোয়েস্টটি কি বাতিল করতে চান? স্টাফের হাতে থাকা ফল্টি পার্টস অপরিবর্তিত থাকবে।`,
+        okText: 'রিকোয়েস্ট বাতিল করুন',
+        cancelText: 'ফিরে যান',
+        showReasonInput: true,
+        okVariant: 'danger'
+      });
+
+      if (!confirmed) return;
+
+      await commitLedgerMutation((draft) => {
+        const targetReq = draft.returnRequests.find((r) => r.id === requestId);
+        if (!targetReq || targetReq.status !== 'pending') return false;
+
+        targetReq.status = 'rejected';
+        targetReq.reviewedAt = new Date().toISOString();
+        targetReq.reviewedBy = ADMIN_EMAIL;
+        targetReq.rejectReason = reason || 'অ্যাডমিন কর্তৃক বাতিলকৃত';
+
+        addLog(
+          draft,
+          `Admin (${ADMIN_EMAIL})`,
+          'REJECT_RETURN',
+          `${targetReq.staffName}-এর ফল্টি ফেরত রিকোয়েস্ট বাতিল করা হয়েছে${reason ? ` (কারণ: ${reason})` : ''}।`
+        );
+        return true;
+      });
+
+      showToast('রিকোয়েস্টটি বাতিল করা হয়েছে।', 'warning');
+    }
+
+    async function handleReturnFaultyToAdm(entries, note = '') {
+      const errors = [];
+      let totalReturned = 0;
+      const summaryParts = [];
+
+      for (const [partName, rawQty] of Object.entries(entries)) {
+        const qty = safeNonNegInt(rawQty);
+        if (qty > 0) {
+          const inOffice = safeNonNegInt(appState.ledger.maldaFaultyInOffice[partName]);
+          if (qty > inOffice) {
+            errors.push(`${partName}: মালদা অফিসে ফল্টি জমা আছে ${inOffice}টি, ADM Weight-এ ফেরত দিতে চাইছেন ${qty}টি`);
+          } else {
+            totalReturned += qty;
+            summaryParts.push(`${partName} (${qty})`);
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        showToast(`মালদা অফিসে জমা থাকা ফল্টির চেয়ে বেশি ফেরত দেওয়া যাবে না! ${errors[0]}`, 'error');
+        return false;
+      }
+
+      if (totalReturned <= 0) {
+        showToast('ADM Weight-এ ফেরত দেওয়ার জন্য অন্তত ১টি পার্টসের পরিমাণ লিখুন।', 'warning');
+        return false;
+      }
+
+      await commitLedgerMutation((draft) => {
+        for (const [partName, rawQty] of Object.entries(entries)) {
+          const qty = safeNonNegInt(rawQty);
+          if (qty > 0) {
+            const inOffice = safeNonNegInt(draft.maldaFaultyInOffice[partName]);
+            draft.maldaFaultyInOffice[partName] = Math.max(0, inOffice - qty);
+            draft.totalFaultyReturnedToAdm[partName] = safeNonNegInt(draft.totalFaultyReturnedToAdm[partName]) + qty;
+          }
+        }
+        addLog(
+          draft,
+          `Admin (${ADMIN_EMAIL})`,
+          'RETURN_TO_ADM',
+          `ADM Weight-এ ${totalReturned}টি ফল্টি পার্টস ফেরত দেওয়া হয়েছে: ${summaryParts.join(', ')}${note ? ` [নোট: ${note}]` : ''}`
+        );
+        return true;
+      });
+
+      showToast(`${totalReturned}টি ফল্টি পার্টস ADM Weight-এ ফেরত হিসেবে সংরক্ষিত হয়েছে।`, 'success');
+      return true;
+    }
+
+    async function handleAdminDirectAdjustment(partName, mode, rawQty) {
+      const qty = safeNonNegInt(rawQty);
+      if (!partName || qty <= 0) {
+        showToast('সঠিক পার্টস এবং ১ বা তার বেশি সংখ্যা দিন।', 'warning');
+        return false;
+      }
+
+      if (mode === 'buffer_to_faulty_office') {
+        const buf = safeNonNegInt(appState.ledger.maldaBufferGood[partName]);
+        if (qty > buf) {
+          showToast(`মালদা বাফার স্টকে ${buf}টি পার্টস আছে।`, 'error');
+          return false;
+        }
+      } else if (mode === 'deduct_buffer') {
+        const buf = safeNonNegInt(appState.ledger.maldaBufferGood[partName]);
+        if (qty > buf) {
+          showToast(`মালদা বাফার স্টকে ${buf}টি পার্টস আছে।`, 'error');
+          return false;
+        }
+      }
+
+      await commitLedgerMutation((draft) => {
+        if (mode === 'buffer_to_faulty_office') {
+          const buf = safeNonNegInt(draft.maldaBufferGood[partName]);
+          draft.maldaBufferGood[partName] = Math.max(0, buf - qty);
+          draft.maldaFaultyInOffice[partName] = safeNonNegInt(draft.maldaFaultyInOffice[partName]) + qty;
+          addLog(draft, `Admin (${ADMIN_EMAIL})`, 'ADJUSTMENT', `${partName} (${qty}টি) বাফার থেকে সরাসরি মালদা ফল্টি অফিসে স্থানান্তর`);
+        } else if (mode === 'add_buffer') {
+          draft.maldaBufferGood[partName] = safeNonNegInt(draft.maldaBufferGood[partName]) + qty;
+          draft.totalReceivedFromAdm[partName] = safeNonNegInt(draft.totalReceivedFromAdm[partName]) + qty;
+          addLog(draft, `Admin (${ADMIN_EMAIL})`, 'ADJUSTMENT', `${partName} (+${qty}টি) মালদা বাফার স্টকে যুক্ত`);
+        } else if (mode === 'deduct_buffer') {
+          const buf = safeNonNegInt(draft.maldaBufferGood[partName]);
+          draft.maldaBufferGood[partName] = Math.max(0, buf - qty);
+          addLog(draft, `Admin (${ADMIN_EMAIL})`, 'ADJUSTMENT', `${partName} (-${qty}টি) মালদা বাফার স্টক থেকে মাইনাস`);
+        }
+        return true;
+      });
+
+      showToast('অ্যাডমিন স্টক সমন্বয় ক্লাউডে সংরক্ষিত হয়েছে।', 'success');
+      return true;
+    }
+
+    /**
+     * Permanently sets ALL stock counters to 0 in Firebase & local storage.
+     * Never restores demo data on reload or login/logout.
+     */
+    async function handleZeroAllStock() {
+      const { confirmed } = await openConfirmModal({
+        title: 'সমস্ত স্টক স্থায়ীভাবে শূন্য (0) করবেন?',
+        message: 'সতর্কতা: মালদা বাফার স্টক, সব স্টাফের স্টক, ফল্টি স্টক এবং ADM রিটার্ন কাউন্ট ০ (শূন্য) হয়ে যাবে এবং এটি স্থায়ীভাবে সেভ হবে। লগআউট বা রিলোড করলেও আর ডেমো স্টক ফিরে আসবে না।',
+        okText: 'হ্যাঁ, সব স্টক ০ করুন',
+        cancelText: 'বাতিল করুন',
+        okVariant: 'danger'
+      });
+
+      if (!confirmed) return;
+
+      const prevRev = safeNonNegInt(appState.ledger.revision);
+      const zeroLedger = createCleanLedgerState(true);
+      zeroLedger.revision = prevRev + 1;
+      zeroLedger.activityLogs = [
+        {
+          id: 'log_zero_' + Date.now(),
+          time: new Date().toISOString(),
+          actor: `Admin (${ADMIN_EMAIL})`,
+          type: 'ZERO_ALL_STOCK',
+          summary: 'অ্যাডমিন সমস্ত স্টক স্থায়ীভাবে ০ (শূন্য) করেছেন'
+        }
+      ];
+
+      appState.ledger = zeroLedger;
+      writeLocalFallbackLedger(zeroLedger);
+      render();
+      await flushLedgerToCloud(zeroLedger);
+      showToast('সমস্ত স্টক ০ (শূন্য) করা হয়েছে এবং স্থায়ীভাবে সেভ হয়েছে।', 'success');
+    }
+
+    // =========================================================================
+    // 6. BACKUP / RESTORE (JSON & CSV)
+    // =========================================================================
+    function exportJsonBackup() {
+      try {
+        const dataStr = JSON.stringify(appState.ledger, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `malda-adm-live-backup-${dateStamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSON ব্যাকআপ ফাইল ডাউনলোড হয়েছে।', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('JSON এক্সপোর্ট করতে সমস্যা হয়েছে।', 'error');
+      }
+    }
+
+    function exportDistrictCsv() {
+      try {
+        const { perPart } = computeMetrics();
+        const headers = [
+          'Category',
+          'Part Name',
+          'Received from ADM Weight',
+          'Distributed to Staff',
+          'Malda Buffer Stock (Good)',
+          'Good With Staff',
+          'Faulty With Staff (Pending Return)',
+          'Faulty in Malda Office',
+          'Faulty Returned to ADM Weight',
+          'Net Malda District Balance'
+        ];
+        const rows = ALL_PARTS.map((p) => {
+          const m = perPart[p.name];
+          return [
+            m.categoryLabel,
+            `"${m.name.replace(/"/g, '""')}"`,
+            m.received,
+            m.distributed,
+            m.bufferGood,
+            m.staffGood,
+            m.faultyWithStaff,
+            m.faultyInOffice,
+            m.faultyReturnedAdm,
+            m.netDistrictHolding
+          ].join(',');
+        });
+
+        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `malda-district-live-report-${dateStamp}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('মালদা ডিস্ট্রিক্ট লাইভ রিপোর্ট CSV ডাউনলোড হয়েছে।', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('CSV এক্সপোর্ট করতে সমস্যা হয়েছে।', 'error');
+      }
+    }
+
+    function importJsonBackup(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const restored = normalizeLedger(parsed);
+          restored.revision = Math.max(safeNonNegInt(appState.ledger.revision), safeNonNegInt(restored.revision)) + 1;
+          appState.ledger = restored;
+          writeLocalFallbackLedger(restored);
+          render();
+          await flushLedgerToCloud(restored);
+          showToast('JSON ব্যাকআপ থেকে লাইভ স্টক রিস্টোর ও ক্লাউডে সেভ হয়েছে।', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('সঠিক JSON ব্যাকআপ ফাইল নির্বাচন করুন।', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 7. RENDERING ENGINE (LOGIN, ADMIN VIEW, STRICT PRIVACY STAFF VIEW)
+    // =========================================================================
+    function renderSyncStatusBadge() {
+      if (syncStatus === 'live') {
+        return `<span id="live-sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Live Cloud Sync</span></span>`;
+      }
+      if (syncStatus === 'error') {
+        return `<span id="live-sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Local Cached</span></span>`;
+      }
+      return `<span id="live-sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200"><span class="w-2 h-2 rounded-full bg-slate-500"></span><span>Local Storage Mode</span></span>`;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      if (!appState.session.loggedIn) {
+        root.innerHTML = renderLoginScreen();
+        bindLoginEvents();
+        return;
+      }
+
+      if (appState.session.role === 'admin') {
+        root.innerHTML = renderAdminLayout();
+        bindAdminEvents();
+      } else {
+        root.innerHTML = renderStaffLayout();
+        bindStaffEvents();
+      }
+    }
+
+    function renderLoginScreen() {
+      const staffOptionsHtml = FIELD_STAFF_LIST.map(
+        (s) => `<option value="${s.id}" ${appState.session.staffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} — ${escapeHtml(s.bnName)}</option>`
+      ).join('');
+
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex flex-col justify-between p-4 sm:p-6">
+          <div class="max-w-5xl w-full mx-auto pt-2 sm:pt-6">
+            <!-- Top Brand Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 text-white/90 mb-8">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 font-bold text-xl">
+                  M
+                </div>
+                <div>
+                  <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+                    Malda District Parts & Faulty Stock Tracker
+                  </h1>
+                  <p class="text-xs text-indigo-200/80">
+                    ADM Weight • স্থায়ী লাইভ স্টক, ফল্টি অ্যাপ্রুভাল ও রিটার্ন ট্র্যাকার
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${renderSyncStatusBadge()}
+              </div>
+            </div>
+
+            <!-- Two Column Login Cards -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <!-- Admin Login Card -->
+              <div class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-6 sm:p-8 flex flex-col justify-between">
+                <div>
+                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-4">
+                    <span>অ্যাডমিন পোর্টাল</span>
+                    <span class="font-en">• ${escapeHtml(COORDINATOR_STAFF.name)}</span>
+                  </div>
+                  <h2 class="text-2xl font-bold text-slate-900">অ্যাডমিন লগইন</h2>
+                  <p class="text-sm text-slate-600 mt-1">
+                    অনুমোদিত অ্যাডমিন ইমেইল <span class="font-en font-semibold text-indigo-700">${ADMIN_EMAIL}</span> দিয়ে লগইন করলে সর্বশেষ সংরক্ষিত লাইভ স্টক দেখা যাবে (কোনো অটো-ডেমো রিসেট নেই)।
+                  </p>
+
+                  <form id="admin-login-form" class="mt-6 space-y-4">
+                    <div>
+                      <label for="admin-email-input" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        অ্যাডমিন ইমেইল (Admin Email)
+                      </label>
+                      <input
+                        id="admin-email-input"
+                        type="email"
+                        required
+                        value="${escapeHtml(appState.session.email || ADMIN_EMAIL)}"
+                        placeholder="${ADMIN_EMAIL}"
+                        class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-en focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600"
+                      />
+                    </div>
+                    <div>
+                      <label for="admin-pass-input" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        পাসওয়ার্ড / অ্যাক্সেস কী (ঐচ্ছিক)
+                      </label>
+                      <input
+                        id="admin-pass-input"
+                        type="password"
+                        placeholder="কুইক লগইনের জন্য খালি রাখলেও চলবে"
+                        class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      class="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm transition shadow-md shadow-indigo-600/20 cursor-pointer"
+                    >
+                      অ্যাডমিন হিসেবে লগইন করুন
+                    </button>
+                  </form>
+                </div>
+
+                <div class="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs text-slate-500">দ্রুত অ্যাডমিন প্রবেশ:</span>
+                  <button
+                    id="quick-admin-login-btn"
+                    type="button"
+                    class="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-lg transition cursor-pointer"
+                  >
+                    ⚡ Quick Admin Login (${ADMIN_EMAIL})
+                  </button>
+                </div>
+              </div>
+
+              <!-- Staff Login Card (9 Staff incl. Tanmoy Pathak) -->
+              <div class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-6 sm:p-8 flex flex-col justify-between">
+                <div>
+                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-4">
+                    <span>স্টাফ পোর্টাল</span>
+                    <span class="font-en">• 9 Staff (incl. Block Charge)</span>
+                  </div>
+                  <h2 class="text-2xl font-bold text-slate-900">স্টাফ লগইন / নির্বাচন</h2>
+                  <p class="text-sm text-slate-600 mt-1">
+                    আপনার নাম নির্বাচন করে নিজের হাতে থাকা পার্টস দেখুন, একসাথে ফল্টি পার্টস আপডেট করুন এবং মালদা অফিসে ফল্টি ফেরতের অ্যাপ্রুভাল রিকোয়েস্ট পাঠান।
+                  </p>
+                  <div class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900">
+                    <strong>গোপনীয়তা নিয়ম:</strong> স্টাফ ভিউতে শুধুমাত্র নিজের পার্টস ও ফল্টি রিটার্ন রিকোয়েস্ট দেখা যাবে; ডিস্ট্রিক্ট স্টক, বাফার স্টক, অন্যান্য স্টাফের হিসাব বা ADM রিটার্ন টোটাল দেখা যাবে না।
+                  </div>
+
+                  <form id="staff-login-form" class="mt-5 space-y-4">
+                    <div>
+                      <label for="staff-select-input" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        স্টাফের নাম নির্বাচন করুন (মোট ৯ জন স্টাফ)
+                      </label>
+                      <select
+                        id="staff-select-input"
+                        class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                      >
+                        ${staffOptionsHtml}
+                      </select>
+                    </div>
+
+                    <button
+                      type="submit"
+                      class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm transition shadow-md shadow-emerald-600/20 cursor-pointer"
+                    >
+                      স্টাফ পোর্টালে প্রবেশ করুন
+                    </button>
+                  </form>
+                </div>
+
+                <div class="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs text-slate-500">দ্রুত স্টাফ প্রবেশ:</span>
+                  <button
+                    id="quick-staff-ritam-btn"
+                    type="button"
+                    class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 rounded-lg transition cursor-pointer"
+                  >
+                    ⚡ Login as Ritam Halder
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="max-w-5xl w-full mx-auto pt-8 pb-2 text-center text-xs text-slate-400">
+            Malda District • ADM Weight Parts & Faulty Stock Tracker • রিয়েল-টাইম ক্লাউড সিঙ্ক ও স্থায়ী সংরক্ষণ
+          </footer>
+        </div>
+      `;
+    }
+
+    function bindLoginEvents() {
+      const adminForm = document.getElementById('admin-login-form');
+      const emailInput = document.getElementById('admin-email-input');
+      const quickAdminBtn = document.getElementById('quick-admin-login-btn');
+
+      const loginAsAdmin = (emailVal) => {
+        const cleanEmail = (emailVal || '').trim().toLowerCase();
+        if (cleanEmail !== ADMIN_EMAIL.toLowerCase()) {
+          showToast(`অ্যাডমিন লগইন শুধুমাত্র ${ADMIN_EMAIL} এর জন্য অনুমোদিত।`, 'error');
+          return;
+        }
+        appState.session.loggedIn = true;
+        appState.session.role = 'admin';
+        appState.session.email = ADMIN_EMAIL;
+        saveSession();
+        render();
+        showToast(`স্বাগতম! অ্যাডমিন (${ADMIN_EMAIL}) হিসেবে লগইন সফল হয়েছে।`, 'success');
+      };
+
+      adminForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        loginAsAdmin(emailInput?.value);
+      });
+
+      quickAdminBtn?.addEventListener('click', () => {
+        loginAsAdmin(ADMIN_EMAIL);
+      });
+
+      const staffForm = document.getElementById('staff-login-form');
+      const staffSelect = document.getElementById('staff-select-input');
+      const quickRitamBtn = document.getElementById('quick-staff-ritam-btn');
+
+      const loginAsStaff = (staffId) => {
+        const member = FIELD_STAFF_LIST.find((s) => s.id === staffId) || FIELD_STAFF_LIST[0];
+        appState.session.loggedIn = true;
+        appState.session.role = 'staff';
+        appState.session.staffId = member.id;
+        appState.session.activeStaffTab = 'my_stock';
+        saveSession();
+        render();
+        showToast(`${member.name} (${member.bnName}) হিসেবে লগইন হয়েছে।`, 'success');
+      };
+
+      staffForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        loginAsStaff(staffSelect?.value);
+      });
+
+      quickRitamBtn?.addEventListener('click', () => {
+        loginAsStaff('staff_1');
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 7B. ADMIN LAYOUT & TABS
+    // -------------------------------------------------------------------------
+    function renderAdminLayout() {
+      const { totals } = computeMetrics();
+      const activeTab = appState.session.activeAdminTab;
+
+      const navItems = [
+        { id: 'dashboard', label: 'ডিস্ট্রিক্ট ড্যাশবোর্ড', badge: null },
+        { id: 'receive', label: 'ADM Weight থেকে রিসিভ', badge: null },
+        { id: 'distribute', label: 'স্টাফকে পার্টস ইস্যু', badge: null },
+        {
+          id: 'approvals',
+          label: 'ফল্টি রিটার্ন অ্যাপ্রুভাল',
+          badge: totals.pendingRequestsCount > 0 ? totals.pendingRequestsCount : null
+        },
+        { id: 'adm_return', label: 'ADM Weight-এ ফল্টি ফেরত', badge: null },
+        { id: 'logs', label: 'হিসাব লগ ও ব্যাকআপ', badge: null }
+      ];
+
+      const navHtml = navItems
+        .map((item) => {
+          const isActive = activeTab === item.id;
+          return `
+            <button
+              type="button"
+              data-admin-tab="${item.id}"
+              class="admin-tab-btn px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+              }"
+            >
+              <span>${item.label}</span>
+              ${
+                item.badge
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isActive ? 'bg-white text-indigo-700' : 'bg-rose-600 text-white'
+                    }">${item.badge}</span>`
+                  : ''
+              }
+            </button>
+          `;
+        })
+        .join('');
+
+      let tabContentHtml = '';
+      switch (activeTab) {
+        case 'receive':
+          tabContentHtml = renderAdminReceiveTab();
+          break;
+        case 'distribute':
+          tabContentHtml = renderAdminDistributeTab();
+          break;
+        case 'approvals':
+          tabContentHtml = renderAdminApprovalsTab();
+          break;
+        case 'adm_return':
+          tabContentHtml = renderAdminAdmReturnTab();
+          break;
+        case 'logs':
+          tabContentHtml = renderAdminLogsTab();
+          break;
+        case 'dashboard':
+        default:
+          tabContentHtml = renderAdminDashboardTab();
+          break;
+      }
+
+      return `
+        ${renderTopHeader('admin')}
+        <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+          <!-- Admin Navigation Pills -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            ${navHtml}
+          </div>
+
+          <!-- Active Admin View -->
+          <div class="animate-fade-in">
+            ${tabContentHtml}
+          </div>
+        </main>
+      `;
+    }
+
+    function renderTopHeader(currentRole) {
+      const staff = getSelectedStaff();
+      return `
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shrink-0">
+                M
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">
+                    Malda District Stock Tracker
+                  </h1>
+                  ${renderSyncStatusBadge()}
+                </div>
+                <p class="text-xs text-slate-500 truncate">
+                  ${
+                    currentRole === 'admin'
+                      ? `অ্যাডমিন: <span class="font-en font-semibold text-indigo-700">${ADMIN_EMAIL}</span> (${escapeHtml(COORDINATOR_STAFF.name)})`
+                      : `স্টাফ: <span class="font-semibold text-emerald-700">${escapeHtml(staff.name)}</span> (${escapeHtml(staff.bnName)})`
+                  }
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                id="switch-role-btn"
+                type="button"
+                class="px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  currentRole === 'admin'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                }"
+              >
+                ${currentRole === 'admin' ? '⇄ স্টাফ ভিউ দেখুন (Staff Test)' : '⇄ অ্যাডমিন ভিউ (Admin)'}
+              </button>
+
+              <button
+                id="logout-btn"
+                type="button"
+                class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
+              >
+                লগআউট
+              </button>
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderAdminDashboardTab() {
+      const { perPart, totals } = computeMetrics();
+      const q = (appState.session.searchQuery || '').toLowerCase().trim();
+      const catFilter = appState.session.categoryFilter || 'ALL';
+      const lowThreshold = Number(appState.session.lowStockThreshold ?? 5);
+
+      const filteredParts = ALL_PARTS.filter((p) => {
+        const matchesCat = catFilter === 'ALL' || p.categoryId === catFilter;
+        const matchesQuery =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.categoryLabel.toLowerCase().includes(q);
+        return matchesCat && matchesQuery;
+      });
+
+      const lowStockParts = ALL_PARTS.filter((p) => (perPart[p.name]?.bufferGood || 0) <= lowThreshold);
+
+      const kpiCards = [
+        {
+          label: 'ADM Weight থেকে মোট রিসিভ',
+          en: 'Received from ADM',
+          val: totals.sumReceived,
+          sub: 'মোট প্রাপ্ত পার্টস',
+          color: 'text-slate-900',
+          bg: 'bg-white border-slate-200'
+        },
+        {
+          label: 'স্টাফদের মধ্যে ইস্যুকৃত',
+          en: 'Distributed to Staff',
+          val: totals.sumDistributed,
+          sub: `ভালো হাতে আছে: ${totals.sumStaffGood}`,
+          color: 'text-blue-700',
+          bg: 'bg-white border-slate-200'
+        },
+        {
+          label: 'মালদা বাফার / এভেইলেবল স্টক',
+          en: 'Buffer / Available (Good)',
+          val: totals.sumBufferGood,
+          sub: 'হাতে থাকা ব্যবহারযোগ্য স্টক',
+          color: 'text-emerald-700',
+          bg: 'bg-emerald-50/40 border-emerald-200'
+        },
+        {
+          label: 'স্টাফের কাছে ফল্টি (পেন্ডিং রিটার্ন)',
+          en: 'Faulty With Staff',
+          val: totals.sumFaultyWithStaff,
+          sub: `পেন্ডিং রিকোয়েস্ট: ${totals.pendingRequestsCount}টি`,
+          color: 'text-amber-700',
+          bg: 'bg-white border-slate-200'
+        },
+        {
+          label: 'মালদা অফিসে জমা ফল্টি',
+          en: 'Faulty in Malda Office',
+          val: totals.sumFaultyInOffice,
+          sub: 'ADM Weight-এ ফেরত দেওয়ার মতো',
+          color: 'text-rose-700',
+          bg: 'bg-white border-slate-200'
+        },
+        {
+          label: 'ADM Weight-এ ফেরত দেওয়া ফল্টি',
+          en: 'Faulty Returned to ADM',
+          val: totals.sumFaultyReturnedAdm,
+          sub: 'মোট রিটার্নড ফল্টি',
+          color: 'text-purple-700',
+          bg: 'bg-white border-slate-200'
+        },
+        {
+          label: 'মালদা ডিস্ট্রিক্ট নেট লাইভ ব্যালেন্স',
+          en: 'Net District Balance',
+          val: totals.sumNetDistrictBalance,
+          sub: 'বাফার + স্টাফ গুড + ডিস্ট্রিক্ট ফল্টি',
+          color: 'text-indigo-700',
+          bg: 'bg-indigo-50/50 border-indigo-200'
+        }
+      ];
+
+      const kpiHtml = kpiCards
+        .map(
+          (c) => `
+          <div class="rounded-2xl border ${c.bg} p-4 shadow-2xs flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-bold text-slate-600">${c.label}</p>
+              <p class="text-[11px] font-en text-slate-400">${c.en}</p>
+            </div>
+            <div class="mt-3">
+              <p class="text-2xl sm:text-3xl font-extrabold font-en ${c.color}">${c.val}</p>
+              <p class="text-xs text-slate-500 mt-0.5">${c.sub}</p>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+
+      const tableRowsHtml = filteredParts
+        .map((p) => {
+          const m = perPart[p.name];
+          const isLow = m.bufferGood <= lowThreshold;
+          const catObj = CATEGORIES.find((c) => c.id === p.categoryId);
+          return `
+            <tr class="hover:bg-slate-50/90 transition border-b border-slate-100 text-xs sm:text-sm">
+              <td class="py-3 px-3 font-medium text-slate-900">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border ${catObj?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200'}">
+                    ${escapeHtml(p.categoryLabel)}
+                  </span>
+                  <span class="font-en font-semibold">${escapeHtml(p.name)}</span>
+                  ${
+                    isLow
+                      ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Low Buffer</span>`
+                      : ''
+                  }
+                </div>
+              </td>
+              <td class="py-3 px-2.5 text-right font-en font-semibold text-slate-700">${m.received}</td>
+              <td class="py-3 px-2.5 text-right font-en font-semibold text-blue-700">${m.distributed}</td>
+              <td class="py-3 px-2.5 text-right font-en font-bold ${isLow ? 'text-rose-600' : 'text-emerald-700'} bg-emerald-50/30">${m.bufferGood}</td>
+              <td class="py-3 px-2.5 text-right font-en text-slate-700">${m.staffGood}</td>
+              <td class="py-3 px-2.5 text-right font-en font-semibold text-amber-700">${m.faultyWithStaff}</td>
+              <td class="py-3 px-2.5 text-right font-en font-bold text-rose-700">${m.faultyInOffice}</td>
+              <td class="py-3 px-2.5 text-right font-en font-semibold text-purple-700">${m.faultyReturnedAdm}</td>
+              <td class="py-3 px-3 text-right font-en font-extrabold text-indigo-700 bg-indigo-50/30">${m.netDistrictHolding}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      const staffSummaryRows = FIELD_STAFF_LIST.map((s) => {
+        let goodSum = 0;
+        let faultySum = 0;
+        for (const p of ALL_PARTS) {
+          goodSum += Number(appState.ledger.staffStock?.[s.id]?.good?.[p.name] || 0);
+          faultySum += Number(appState.ledger.staffStock?.[s.id]?.faultyPending?.[p.name] || 0);
+        }
+        const pendingReqCount = (appState.ledger.returnRequests || []).filter((r) => r.staffId === s.id && r.status === 'pending').length;
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-bold text-slate-900">${escapeHtml(s.name)}</p>
+              <p class="text-xs text-slate-500">${escapeHtml(s.bnName)}</p>
+            </div>
+            <div class="flex items-center gap-3 text-right font-en">
+              <div>
+                <span class="block text-[11px] text-slate-400">Good</span>
+                <span class="text-sm font-bold text-emerald-700">${goodSum}</span>
+              </div>
+              <div>
+                <span class="block text-[11px] text-slate-400">Faulty</span>
+                <span class="text-sm font-bold text-amber-700">${faultySum}</span>
+              </div>
+              ${
+                pendingReqCount > 0
+                  ? `<span class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-100 text-rose-700">${pendingReqCount} Req</span>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-6">
+          <!-- KPI Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            ${kpiHtml}
+          </div>
+
+          <!-- Low Stock Alert Banner -->
+          ${
+            lowStockParts.length > 0
+              ? `
+              <div class="bg-white border border-rose-200 rounded-2xl p-4 shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse"></span>
+                    <h3 class="text-sm font-bold text-rose-900">
+                      লো-বাফার স্টক সতর্কতা (≤ ${lowThreshold}টি): ${lowStockParts.length}টি পার্টস
+                    </h3>
+                  </div>
+                  <div class="flex items-center gap-2 text-xs">
+                    <label for="low-stock-threshold-input" class="text-slate-600 font-medium">সীমা:</label>
+                    <input
+                      id="low-stock-threshold-input"
+                      type="number"
+                      min="0"
+                      max="100"
+                      value="${lowThreshold}"
+                      class="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center font-en font-bold"
+                    />
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${lowStockParts
+                    .slice(0, 18)
+                    .map(
+                      (p) =>
+                        `<span class="px-2.5 py-1 rounded-lg text-xs font-en font-semibold bg-rose-50 text-rose-800 border border-rose-200">${escapeHtml(p.name)}: <b>${perPart[p.name].bufferGood}</b></span>`
+                    )
+                    .join('')}
+                  ${
+                    lowStockParts.length > 18
+                      ? `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600">+${lowStockParts.length - 18} আরও</span>`
+                      : ''
+                  }
+                </div>
+              </div>
+            `
+              : ''
+          }
+
+          <!-- Main Parts Matrix Table -->
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">
+                  মালদা ডিস্ট্রিক্ট লাইভ পার্টস ও ফল্টি স্টক তালিকা (৪২টি পার্টস)
+                </h2>
+                <p class="text-xs text-slate-500">
+                  রিলোড বা লগআউট/লগইন করলেও সর্বশেষ লাইভ সংখ্যা স্থায়ীভাবে সংরক্ষিত থাকে
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <input
+                  id="dashboard-search-input"
+                  type="text"
+                  value="${escapeHtml(appState.session.searchQuery)}"
+                  placeholder="পার্টস খুঁজুন (যেমন: Adaptor, VA21, IRIS)..."
+                  class="rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                  ${['ALL', 'GL11', 'VA21', 'IRIS']
+                    .map(
+                      (cat) => `
+                      <button
+                        type="button"
+                        data-cat-filter="${cat}"
+                        class="cat-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          catFilter === cat ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                        }"
+                      >
+                        ${cat === 'ALL' ? 'সব (42)' : cat}
+                      </button>
+                    `
+                    )
+                    .join('')}
+                </div>
+                <button
+                  id="export-csv-btn"
+                  type="button"
+                  class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                >
+                  ⬇ CSV Report
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[920px]">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                    <th class="py-3 px-3">Category & Part Name</th>
+                    <th class="py-3 px-2.5 text-right">ADM Received</th>
+                    <th class="py-3 px-2.5 text-right">Issued to Staff</th>
+                    <th class="py-3 px-2.5 text-right bg-emerald-50/60 text-emerald-900">Malda Buffer</th>
+                    <th class="py-3 px-2.5 text-right">Staff Good</th>
+                    <th class="py-3 px-2.5 text-right text-amber-800">Faulty w/ Staff</th>
+                    <th class="py-3 px-2.5 text-right text-rose-800">Faulty Office</th>
+                    <th class="py-3 px-2.5 text-right text-purple-800">Returned ADM</th>
+                    <th class="py-3 px-3 text-right bg-indigo-50/60 text-indigo-900">Net Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${
+                    tableRowsHtml ||
+                    `<tr><td colspan="9" class="py-8 text-center text-sm text-slate-500">কোনো পার্টস পাওয়া যায়নি।</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 9 Staff Summary Grid (Admin Only) -->
+          <div class="bg-slate-50/70 border border-slate-200 rounded-2xl p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">৯ জন স্টাফের বর্তমান সামারি — Tanmoy Pathak (ব্লক চার্জ) সহ (Admin View Only)</h3>
+                <p class="text-xs text-slate-500">প্রত্যেক স্টাফের হাতে থাকা ভালো পার্টস ও পেন্ডিং ফল্টি পার্টসের সারসংক্ষেপ</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+              ${staffSummaryRows}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCategoryBatchSection({
+      formId,
+      activeCategoryId,
+      mode,
+      staffId = null,
+      submitLabel,
+      submitColorClass = 'bg-indigo-600 hover:bg-indigo-700',
+      descriptionText = '',
+      showNoteField = false,
+      notePlaceholder = 'নোট / মন্তব্য (ঐচ্ছিক)'
+    }) {
+      const catTabsHtml = CATEGORIES.map((cat) => {
+        const isSelected = cat.id === activeCategoryId;
+        return `
+          <button
+            type="button"
+            data-batch-cat="${cat.id}"
+            class="batch-cat-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer flex items-center gap-2 ${
+              isSelected
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }"
+          >
+            <span>${escapeHtml(cat.label)}</span>
+            <span class="text-[11px] opacity-80">(${cat.parts.length})</span>
+          </button>
+        `;
+      }).join('');
+
+      const activeCatObj = CATEGORIES.find((c) => c.id === activeCategoryId) || CATEGORIES[0];
+
+      const pendingReqByPart = {};
+      if (mode === 'staff_return_req' && staffId) {
+        for (const r of appState.ledger.returnRequests || []) {
+          if (r.staffId === staffId && r.status === 'pending') {
+            for (const [pName, q] of Object.entries(r.items || {})) {
+              pendingReqByPart[pName] = (pendingReqByPart[pName] || 0) + Number(q || 0);
+            }
+          }
+        }
+      }
+
+      const partRowsHtml = activeCatObj.parts
+        .map((partName) => {
+          let availableBadge = '';
+          let maxAttr = '';
+
+          if (mode === 'receive_adm') {
+            const buf = appState.ledger.maldaBufferGood[partName] || 0;
+            availableBadge = `<span class="text-xs text-slate-500 font-en">Current Buffer: <b class="text-emerald-700">${buf}</b></span>`;
+          } else if (mode === 'distribute_staff') {
+            const buf = appState.ledger.maldaBufferGood[partName] || 0;
+            maxAttr = `max="${buf}"`;
+            availableBadge = `<span class="text-xs font-en ${buf > 0 ? 'text-emerald-700' : 'text-rose-600'}">Malda Buffer: <b>${buf}</b></span>`;
+          } else if (mode === 'staff_faulty' && staffId) {
+            const goodHeld = appState.ledger.staffStock?.[staffId]?.good?.[partName] || 0;
+            maxAttr = `max="${goodHeld}"`;
+            availableBadge = `<span class="text-xs font-en ${goodHeld > 0 ? 'text-emerald-700' : 'text-slate-400'}">Your Good Stock: <b>${goodHeld}</b></span>`;
+          } else if (mode === 'staff_return_req' && staffId) {
+            const faultyHeld = appState.ledger.staffStock?.[staffId]?.faultyPending?.[partName] || 0;
+            const reqPending = pendingReqByPart[partName] || 0;
+            const availToReq = Math.max(0, faultyHeld - reqPending);
+            maxAttr = `max="${availToReq}"`;
+            availableBadge = `
+              <span class="text-xs font-en text-amber-800">
+                Faulty Held: <b>${faultyHeld}</b>${reqPending > 0 ? ` (Pending Req: ${reqPending}, Avail: <b>${availToReq}</b>)` : ''}
+              </span>
+            `;
+          } else if (mode === 'adm_return_faulty') {
+            const inOffice = appState.ledger.maldaFaultyInOffice[partName] || 0;
+            maxAttr = `max="${inOffice}"`;
+            availableBadge = `<span class="text-xs font-en ${inOffice > 0 ? 'text-rose-700' : 'text-slate-400'}">Faulty in Malda Office: <b>${inOffice}</b></span>`;
+          }
+
+          return `
+            <div class="p-3 sm:px-4 sm:py-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-bold font-en text-slate-900 truncate">${escapeHtml(partName)}</p>
+                <div class="mt-0.5">${availableBadge}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-step="-1"
+                  class="qty-step-btn w-9 h-9 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center cursor-pointer select-none"
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min="0"
+                  ${maxAttr}
+                  data-part-name="${escapeHtml(partName)}"
+                  placeholder="0"
+                  class="batch-qty-input w-20 h-9 rounded-xl border border-slate-300 text-center font-en font-bold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  data-step="1"
+                  class="qty-step-btn w-9 h-9 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center cursor-pointer select-none"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            ${catTabsHtml}
+            <span class="text-xs text-slate-500 ml-1">ক্যাটাগরি ক্লিক করে একসাথে একাধিক পার্টসের সংখ্যা দিন</span>
+          </div>
+
+          ${
+            descriptionText
+              ? `<p class="text-xs sm:text-sm text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-4 py-2.5">${descriptionText}</p>`
+              : ''
+          }
+
+          <form id="${formId}" class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${partRowsHtml}
+            </div>
+
+            ${
+              showNoteField
+                ? `
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(notePlaceholder)}</label>
+                  <input
+                    type="text"
+                    name="batchNote"
+                    placeholder="${escapeHtml(notePlaceholder)}"
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              `
+                : ''
+            }
+
+            <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+              <button
+                type="button"
+                class="clear-batch-btn px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+              >
+                সব ঘর শূন্য করুন
+              </button>
+              <button
+                type="submit"
+                class="px-6 py-3 rounded-xl text-sm font-bold text-white ${submitColorClass} transition shadow-sm cursor-pointer"
+              >
+                ${submitLabel}
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderAdminReceiveTab() {
+      return `
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">ADM Weight থেকে নতুন পার্টস রিসিভ করুন</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              ক্যাটাগরি (GL11 / VA21 / IRIS Scanner) বেছে নিয়ে একবারেই যে কয়টি পার্টস এসেছে তার সংখ্যা লিখুন। সাবমিট করলে মালদা বাফার স্টকে স্থায়ীভাবে যুক্ত হবে।
+            </p>
+          </div>
+
+          ${renderCategoryBatchSection({
+            formId: 'admin-receive-form',
+            activeCategoryId: appState.session.batchCategory,
+            mode: 'receive_adm',
+            submitLabel: '✓ মালদা বাফার স্টকে যুক্ত করুন',
+            submitColorClass: 'bg-emerald-600 hover:bg-emerald-700'
+          })}
+        </div>
+      `;
+    }
+
+    function renderAdminDistributeTab() {
+      const staffOptions = ALL_STAFF_SLOTS.map(
+        (s) => `<option value="${s.id}" ${appState.session.staffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.bnName)})</option>`
+      ).join('');
+
+      const partSelectOptions = ALL_PARTS.map(
+        (p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)} [${p.categoryLabel}]</option>`
+      ).join('');
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 class="text-lg sm:text-xl font-bold text-slate-900">স্টাফদের মধ্যে পার্টস ইস্যু / বণ্টন করুন</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  স্টাফ নির্বাচন করে ক্যাটাগরি অনুযায়ী একবারেই পরিমাণ লিখুন। মালদা বাফার স্টক থেকে অটো মাইনাস হয়ে ওই স্টাফের হাতে যুক্ত হবে।
+                </p>
+              </div>
+              <div class="w-full sm:w-72">
+                <label for="distribute-staff-select" class="block text-xs font-bold text-slate-700 mb-1">স্টাফ নির্বাচন করুন</label>
+                <select
+                  id="distribute-staff-select"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  ${staffOptions}
+                </select>
+              </div>
+            </div>
+
+            ${renderCategoryBatchSection({
+              formId: 'admin-distribute-form',
+              activeCategoryId: appState.session.batchCategory,
+              mode: 'distribute_staff',
+              staffId: appState.session.staffId,
+              submitLabel: '→ স্টাফকে পার্টস ইস্যু করুন',
+              submitColorClass: 'bg-indigo-600 hover:bg-indigo-700'
+            })}
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs">
+            <h3 class="text-base font-bold text-slate-900">অ্যাডমিন ডিরেক্ট ফল্টি / স্টক সমন্বয় (Optional Adjustment)</h3>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">
+              অফিসে থাকা বাফার পার্টস সরাসরি ফল্টি হিসেবে চিহ্নিত করতে বা স্টক সমন্বয় করতে চাইলে ব্যবহার করুন।
+            </p>
+            <form id="admin-adjust-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+              <div class="lg:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1">পার্টস</label>
+                <select name="adjPart" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm font-en bg-white">
+                  ${partSelectOptions}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">ধরন</label>
+                <select name="adjMode" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm bg-white">
+                  <option value="buffer_to_faulty_office">Buffer → Malda Faulty Office</option>
+                  <option value="add_buffer">+ Add to Malda Buffer</option>
+                  <option value="deduct_buffer">- Deduct from Malda Buffer</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">সংখ্যা</label>
+                <input type="number" name="adjQty" min="1" placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-en font-bold" />
+              </div>
+              <div>
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-900 text-white transition cursor-pointer">
+                  আপডেট করুন
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminApprovalsTab() {
+      const pending = (appState.ledger.returnRequests || []).filter((r) => r.status === 'pending');
+      const history = (appState.ledger.returnRequests || []).filter((r) => r.status !== 'pending').slice(0, 25);
+
+      const pendingCards =
+        pending.length === 0
+          ? `<div class="p-8 text-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 text-sm text-slate-500">
+               বর্তমানে কোনো পেন্ডিং ফল্টি রিটার্ন রিকোয়েস্ট নেই।
+             </div>`
+          : pending
+              .map((req) => {
+                const itemsList = Object.entries(req.items || {})
+                  .filter(([, q]) => Number(q) > 0)
+                  .map(
+                    ([pName, q]) =>
+                      `<span class="px-2.5 py-1 rounded-lg text-xs font-en font-bold bg-amber-50 text-amber-900 border border-amber-200">${escapeHtml(pName)}: ${q}</span>`
+                  )
+                  .join('');
+                const totalQty = Object.values(req.items || {}).reduce((a, b) => a + Number(b || 0), 0);
+
+                return `
+                  <div class="p-4 sm:p-5 rounded-2xl border border-amber-300 bg-white shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="space-y-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                          PENDING APPROVAL
+                        </span>
+                        <span class="text-sm font-bold text-slate-900">${escapeHtml(req.staffName)}</span>
+                        <span class="text-xs text-slate-400">• ${formatDateBn(req.createdAt)}</span>
+                        <span class="text-xs font-en font-bold text-indigo-700">Total: ${totalQty} pcs</span>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5 pt-1">
+                        ${itemsList}
+                      </div>
+                      ${
+                        req.note
+                          ? `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg inline-block">নোট: ${escapeHtml(req.note)}</p>`
+                          : ''
+                      }
+                    </div>
+
+                    <div class="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        data-approve-req="${req.id}"
+                        class="approve-req-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer shadow-xs"
+                      >
+                        ✓ Approve Return
+                      </button>
+                      <button
+                        type="button"
+                        data-reject-req="${req.id}"
+                        class="reject-req-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                      >
+                        ✕ Reject
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+      const historyRows =
+        history.length === 0
+          ? `<p class="text-xs text-slate-500">পূর্বের অনুমোদিত বা বাতিলকৃত কোনো রিকোয়েস্ট নেই।</p>`
+          : history
+              .map((req) => {
+                const isApproved = req.status === 'approved';
+                const totalQty = Object.values(req.items || {}).reduce((a, b) => a + Number(b || 0), 0);
+                const summary = Object.entries(req.items || {})
+                  .map(([k, v]) => `${k} (${v})`)
+                  .join(', ');
+                return `
+                  <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span class="font-bold text-slate-900">${escapeHtml(req.staffName)}</span>
+                      <span class="text-slate-400">• ${formatDateBn(req.reviewedAt || req.createdAt)}</span>
+                      <p class="font-en text-slate-600 mt-0.5">${escapeHtml(summary)} (মোট: ${totalQty})</p>
+                      ${req.rejectReason ? `<p class="text-rose-700 mt-0.5">কারণ: ${escapeHtml(req.rejectReason)}</p>` : ''}
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg font-bold self-start sm:self-center ${
+                      isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                    }">
+                      ${isApproved ? 'Approved ✓' : 'Rejected ✕'}
+                    </span>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900">ফল্টি রিটার্ন অ্যাপ্রুভাল কিউ (Faulty Return Approval)</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                স্টাফরা মালদা অফিসে ফল্টি ফেরত দেওয়ার রিকোয়েস্ট পাঠালে সেটি এখানে পেন্ডিং থাকে। আপনি <b>Approve</b> না করা পর্যন্ত মালদা অফিসে জমা দেখানো হবে না।
+              </p>
+            </div>
+            <div class="space-y-3">
+              ${pendingCards}
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-3">
+            <h3 class="text-base font-bold text-slate-900">সাম্প্রতিক অ্যাপ্রুভাল / রিজেক্ট হিস্ট্রি</h3>
+            <div class="space-y-2">
+              ${historyRows}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminAdmReturnTab() {
+      const { totals } = computeMetrics();
+      return `
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900">মালদা অফিস থেকে ADM Weight-এ ফল্টি পার্টস ফেরত</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                মালদা অফিসে অনুমোদিত ফল্টি পার্টসগুলো ADM Weight-এ ফেরত দিলে এখান থেকে এন্ট্রি করুন। এতে ADM Returned টোটাল আপডেট হবে এবং অফিসের ফল্টি স্টক কমবে।
+              </p>
+            </div>
+            <div class="flex items-center gap-3 font-en">
+              <div class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-right">
+                <span class="block text-[11px] text-rose-700 font-semibold">Faulty in Office</span>
+                <span class="text-lg font-extrabold text-rose-800">${totals.sumFaultyInOffice}</span>
+              </div>
+              <div class="px-3.5 py-2 rounded-xl bg-purple-50 border border-purple-200 text-right">
+                <span class="block text-[11px] text-purple-700 font-semibold">Total Returned ADM</span>
+                <span class="text-lg font-extrabold text-purple-800">${totals.sumFaultyReturnedAdm}</span>
+              </div>
+            </div>
+          </div>
+
+          ${renderCategoryBatchSection({
+            formId: 'admin-adm-return-form',
+            activeCategoryId: appState.session.batchCategory,
+            mode: 'adm_return_faulty',
+            submitLabel: '↩ ADM Weight-এ ফেরত রেকর্ড করুন',
+            submitColorClass: 'bg-purple-600 hover:bg-purple-700',
+            showNoteField: true,
+            notePlaceholder: 'চালান / ডেট / রিমার্কস (ঐচ্ছিক)'
+          })}
+        </div>
+      `;
+    }
+
+    function renderAdminLogsTab() {
+      const logsHtml =
+        (appState.ledger.activityLogs || []).length === 0
+          ? `<p class="text-sm text-slate-500">কোনো লগ রেকর্ড নেই।</p>`
+          : appState.ledger.activityLogs
+              .slice(0, 60)
+              .map(
+                (l) => `
+                <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
+                  <div>
+                    <span class="font-bold text-slate-900">${escapeHtml(l.actor)}</span>
+                    <span class="text-slate-400">• ${formatDateBn(l.time)}</span>
+                    <p class="text-slate-700 mt-0.5">${escapeHtml(l.summary)}</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-md font-en font-semibold bg-white border border-slate-200 text-slate-600 self-start sm:self-center shrink-0">
+                    ${escapeHtml(l.type)}
+                  </span>
+                </div>
+              `
+              )
+              .join('');
+
+      return `
+        <div class="space-y-6">
+          <!-- Zero All Stock, Backup & Restore Card -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">জিরো স্টক, ব্যাকআপ ও রিস্টোর</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                সব স্টক ০ (শূন্য) করলে তা স্থায়ীভাবে সেভ হবে—লগআউট বা রিলোড করলেও আর ডেমো সংখ্যা আসবে না।
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                id="zero-all-stock-btn"
+                type="button"
+                class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
+              >
+                0 সমস্ত স্টক শূন্য (0) করুন
+              </button>
+
+              <button
+                id="export-json-btn"
+                type="button"
+                class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer"
+              >
+                ⬇ JSON ব্যাকআপ ডাউনলোড
+              </button>
+
+              <label class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition cursor-pointer">
+                ⬆ JSON ব্যাকআপ রিস্টোর
+                <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" />
+              </label>
+
+              <button
+                id="export-csv-btn-2"
+                type="button"
+                class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+              >
+                ⬇ CSV রিপোর্ট ডাউনলোড
+              </button>
+            </div>
+          </div>
+
+          <!-- Activity Log Card -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-3">
+            <h3 class="text-base font-bold text-slate-900">সাম্প্রতিক কার্যকলাপের হিসাব (Activity Log)</h3>
+            <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+              ${logsHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindAdminEvents() {
+      bindCommonHeaderEvents();
+
+      document.querySelectorAll('.admin-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.session.activeAdminTab = btn.dataset.adminTab;
+          saveSession();
+          render();
+        });
+      });
+
+      document.getElementById('zero-all-stock-btn')?.addEventListener('click', handleZeroAllStock);
+      document.getElementById('export-csv-btn')?.addEventListener('click', exportDistrictCsv);
+      document.getElementById('export-csv-btn-2')?.addEventListener('click', exportDistrictCsv);
+      document.getElementById('export-json-btn')?.addEventListener('click', exportJsonBackup);
+
+      document.getElementById('import-json-input')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) importJsonBackup(file);
+      });
+
+      document.getElementById('dashboard-search-input')?.addEventListener('input', (e) => {
+        appState.session.searchQuery = e.target.value;
+        saveSession();
+        render();
+        const el = document.getElementById('dashboard-search-input');
+        if (el) {
+          el.focus();
+          const len = el.value.length;
+          el.setSelectionRange(len, len);
+        }
+      });
+
+      document.querySelectorAll('.cat-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.session.categoryFilter = btn.dataset.catFilter;
+          saveSession();
+          render();
+        });
+      });
+
+      document.getElementById('low-stock-threshold-input')?.addEventListener('change', (e) => {
+        appState.session.lowStockThreshold = Math.max(0, Number(e.target.value || 0));
+        saveSession();
+        render();
+      });
+
+      document.getElementById('distribute-staff-select')?.addEventListener('change', (e) => {
+        appState.session.staffId = e.target.value;
+        saveSession();
+        render();
+      });
+
+      bindCategoryBatchControls(async (form) => {
+        const entries = collectBatchEntries(form);
+        if (form.id === 'admin-receive-form') {
+          await handleReceiveFromAdm(entries);
+        } else if (form.id === 'admin-distribute-form') {
+          await handleDistributeToStaff(appState.session.staffId, entries);
+        } else if (form.id === 'admin-adm-return-form') {
+          const note = form.querySelector('input[name="batchNote"]')?.value || '';
+          await handleReturnFaultyToAdm(entries, note);
+        }
+      });
+
+      document.getElementById('admin-adjust-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await handleAdminDirectAdjustment(
+          fd.get('adjPart'),
+          fd.get('adjMode'),
+          fd.get('adjQty')
+        );
+      });
+
+      document.querySelectorAll('.approve-req-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handleApproveReturnRequest(btn.dataset.approveReq));
+      });
+
+      document.querySelectorAll('.reject-req-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handleRejectReturnRequest(btn.dataset.rejectReq));
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 7C. STAFF LAYOUT & STRICT PRIVACY VIEW
+    // -------------------------------------------------------------------------
+    function renderStaffLayout() {
+      const staff = getSelectedStaff();
+      const activeTab = appState.session.activeStaffTab;
+      const myGoodMap = appState.ledger.staffStock?.[staff.id]?.good || {};
+      const myFaultyMap = appState.ledger.staffStock?.[staff.id]?.faultyPending || {};
+
+      let myTotalGood = 0;
+      let myTotalFaulty = 0;
+      for (const p of ALL_PARTS) {
+        myTotalGood += Number(myGoodMap[p.name] || 0);
+        myTotalFaulty += Number(myFaultyMap[p.name] || 0);
+      }
+
+      const myRequests = (appState.ledger.returnRequests || []).filter((r) => r.staffId === staff.id);
+      const pendingCount = myRequests.filter((r) => r.status === 'pending').length;
+
+      const staffSwitcherHtml = FIELD_STAFF_LIST.map(
+        (s) => `<option value="${s.id}" ${s.id === staff.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.bnName)})</option>`
+      ).join('');
+
+      const navItems = [
+        { id: 'my_stock', label: 'আমার পার্টস ও ফল্টি স্টক', badge: null },
+        { id: 'log_faulty', label: 'ফল্টি পার্টস এন্ট্রি (Batch)', badge: null },
+        {
+          id: 'return_request',
+          label: 'মালদা অফিসে ফল্টি ফেরত রিকোয়েস্ট',
+          badge: pendingCount > 0 ? pendingCount : null
+        }
+      ];
+
+      const navHtml = navItems
+        .map((item) => {
+          const isActive = activeTab === item.id;
+          return `
+            <button
+              type="button"
+              data-staff-tab="${item.id}"
+              class="staff-tab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+              }"
+            >
+              <span>${item.label}</span>
+              ${
+                item.badge
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isActive ? 'bg-white text-emerald-700' : 'bg-amber-500 text-white'
+                    }">${item.badge}</span>`
+                  : ''
+              }
+            </button>
+          `;
+        })
+        .join('');
+
+      let bodyHtml = '';
+
+      if (activeTab === 'log_faulty') {
+        bodyHtml = `
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900">ফল্টি পার্টস আপডেট করুন (ক্যাটাগরি অনুযায়ী একসাথে)</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                ক্যাটাগরি (GL11 / VA21 / IRIS) ক্লিক করে যে কয়টি পার্টস ফল্টি হয়েছে তার সংখ্যা লিখুন। টিকিট নম্বর বা FPS কোড লাগবে না।
+              </p>
+            </div>
+
+            ${renderCategoryBatchSection({
+              formId: 'staff-faulty-form',
+              activeCategoryId: appState.session.batchCategory,
+              mode: 'staff_faulty',
+              staffId: staff.id,
+              submitLabel: '✓ ফল্টি পার্টস হিসাব আপডেট করুন',
+              submitColorClass: 'bg-amber-600 hover:bg-amber-700'
+            })}
+          </div>
+        `;
+      } else if (activeTab === 'return_request') {
+        const reqHistoryHtml =
+          myRequests.length === 0
+            ? `<p class="text-xs text-slate-500">আপনি এখনো কোনো ফল্টি ফেরতের রিকোয়েস্ট পাঠাননি।</p>`
+            : myRequests
+                .slice(0, 15)
+                .map((r) => {
+                  const statusBadge =
+                    r.status === 'pending'
+                      ? `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800">Pending Approval ⏳</span>`
+                      : r.status === 'approved'
+                      ? `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800">Approved by Admin ✓</span>`
+                      : `<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800">Rejected ✕</span>`;
+
+                  const itemsStr = Object.entries(r.items || {})
+                    .map(([k, v]) => `${k} (${v})`)
+                    .join(', ');
+
+                  return `
+                    <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span class="text-slate-400">${formatDateBn(r.createdAt)}</span>
+                        <p class="font-en font-semibold text-slate-800 mt-0.5">${escapeHtml(itemsStr)}</p>
+                        ${r.rejectReason ? `<p class="text-rose-700 mt-0.5">বাতিলের কারণ: ${escapeHtml(r.rejectReason)}</p>` : ''}
+                      </div>
+                      <div class="self-start sm:self-center shrink-0">${statusBadge}</div>
+                    </div>
+                  `;
+                })
+                .join('');
+
+        bodyHtml = `
+          <div class="space-y-6">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5">
+              <div>
+                <h2 class="text-lg sm:text-xl font-bold text-slate-900">মালদা অফিসে ফল্টি পার্টস ফেরতের রিকোয়েস্ট পাঠান</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  মালদা অফিসে ফল্টি পার্টস ফেরত দিলে এখান থেকে ক্যাটাগরি অনুযায়ী একবারেই সংখ্যা লিখে রিকোয়েস্ট পাঠান। অ্যাডমিন অনুমোদন করলে এটি চূড়ান্ত হবে।
+                </p>
+              </div>
+
+              ${renderCategoryBatchSection({
+                formId: 'staff-return-req-form',
+                activeCategoryId: appState.session.batchCategory,
+                mode: 'staff_return_req',
+                staffId: staff.id,
+                submitLabel: '✉ অ্যাডমিনের কাছে রিটার্ন রিকোয়েস্ট পাঠান',
+                submitColorClass: 'bg-indigo-600 hover:bg-indigo-700',
+                showNoteField: true,
+                notePlaceholder: 'মন্তব্য / রিমার্কস (ঐচ্ছিক)'
+              })}
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-3">
+              <h3 class="text-base font-bold text-slate-900">আমার রিকোয়েস্ট স্ট্যাটাস</h3>
+              <div class="space-y-2">
+                ${reqHistoryHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const rowsHtml = ALL_PARTS.map((p) => {
+          const goodQty = Number(myGoodMap[p.name] || 0);
+          const faultyQty = Number(myFaultyMap[p.name] || 0);
+          const catObj = CATEGORIES.find((c) => c.id === p.categoryId);
+          return `
+            <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs sm:text-sm">
+              <td class="py-3 px-3">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border ${catObj?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200'}">
+                    ${escapeHtml(p.categoryLabel)}
+                  </span>
+                  <span class="font-en font-semibold text-slate-900">${escapeHtml(p.name)}</span>
+                </div>
+              </td>
+              <td class="py-3 px-3 text-right font-en font-bold text-emerald-700">${goodQty}</td>
+              <td class="py-3 px-3 text-right font-en font-bold text-amber-700">${faultyQty}</td>
+            </tr>
+          `;
+        }).join('');
+
+        bodyHtml = `
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">
+                  আমার হাতে থাকা পার্টসের তালিকা (${escapeHtml(staff.name)})
+                </h2>
+                <p class="text-xs text-slate-500">
+                  শুধুমাত্র আপনার নিজের ভালো পার্টস ও ফল্টি পার্টসের হিসাব দেখানো হচ্ছে
+                </p>
+              </div>
+              <button
+                type="button"
+                data-staff-tab="log_faulty"
+                class="staff-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition cursor-pointer"
+              >
+                + ফল্টি পার্টস এন্ট্রি করুন
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                    <th class="py-3 px-3">Part Name</th>
+                    <th class="py-3 px-3 text-right text-emerald-800">My Good Stock</th>
+                    <th class="py-3 px-3 text-right text-amber-800">My Faulty (Pending Return)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        ${renderTopHeader('staff')}
+        <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs sm:text-sm">
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">স্টাফ ভিউ</span>
+              <span class="text-slate-600">ডিস্ট্রিক্ট স্টক, বাফার স্টক বা অন্যান্য স্টাফের স্টক গোপন রাখা হয়েছে।</span>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <label for="staff-topbar-select" class="text-xs font-bold text-slate-700 shrink-0">স্টাফ বদলান:</label>
+              <select
+                id="staff-topbar-select"
+                class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white w-full sm:w-64"
+              >
+                ${staffSwitcherHtml}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div class="bg-white border border-emerald-200 rounded-2xl p-4 shadow-2xs">
+              <p class="text-xs font-bold text-slate-600">আমার হাতে ভালো পার্টস</p>
+              <p class="text-[11px] font-en text-slate-400">My Good Stock</p>
+              <p class="text-2xl sm:text-3xl font-extrabold font-en text-emerald-700 mt-2">${myTotalGood}</p>
+            </div>
+            <div class="bg-white border border-amber-200 rounded-2xl p-4 shadow-2xs">
+              <p class="text-xs font-bold text-slate-600">আমার কাছে ফল্টি পার্টস</p>
+              <p class="text-[11px] font-en text-slate-400">My Faulty Stock</p>
+              <p class="text-2xl sm:text-3xl font-extrabold font-en text-amber-700 mt-2">${myTotalFaulty}</p>
+            </div>
+            <div class="bg-white border border-indigo-200 rounded-2xl p-4 shadow-2xs">
+              <p class="text-xs font-bold text-slate-600">পেন্ডিং রিটার্ন রিকোয়েস্ট</p>
+              <p class="text-[11px] font-en text-slate-400">Pending Approval</p>
+              <p class="text-2xl sm:text-3xl font-extrabold font-en text-indigo-700 mt-2">${pendingCount}</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            ${navHtml}
+          </div>
+
+          <div class="animate-fade-in">
+            ${bodyHtml}
+          </div>
+        </main>
+      `;
+    }
+
+    function bindStaffEvents() {
+      bindCommonHeaderEvents();
+
+      document.getElementById('staff-topbar-select')?.addEventListener('change', (e) => {
+        appState.session.staffId = e.target.value;
+        saveSession();
+        render();
+      });
+
+      document.querySelectorAll('.staff-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.session.activeStaffTab = btn.dataset.staffTab;
+          saveSession();
+          render();
+        });
+      });
+
+      bindCategoryBatchControls(async (form) => {
+        const entries = collectBatchEntries(form);
+        const staffId = appState.session.staffId;
+        if (form.id === 'staff-faulty-form') {
+          await handleStaffLogFaulty(staffId, entries);
+        } else if (form.id === 'staff-return-req-form') {
+          const note = form.querySelector('input[name="batchNote"]')?.value || '';
+          await handleStaffReturnRequest(staffId, entries, note);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. SHARED INTERACTION BINDERS & BOOTSTRAP
+    // =========================================================================
+    function bindCommonHeaderEvents() {
+      document.getElementById('switch-role-btn')?.addEventListener('click', async () => {
+        await flushLedgerToCloud(appState.ledger, { silent: true });
+        if (appState.session.role === 'admin') {
+          appState.session.role = 'staff';
+          if (!FIELD_STAFF_LIST.some((s) => s.id === appState.session.staffId)) {
+            appState.session.staffId = FIELD_STAFF_LIST[0].id;
+          }
+          appState.session.activeStaffTab = 'my_stock';
+          saveSession();
+          render();
+          showToast('স্টাফ ভিউতে স্যুইচ করা হয়েছে। আপনার স্টক সম্পূর্ণ সুরক্ষিত আছে।', 'info');
+        } else {
+          appState.session.role = 'admin';
+          appState.session.email = ADMIN_EMAIL;
+          appState.session.activeAdminTab = 'dashboard';
+          saveSession();
+          render();
+          showToast('অ্যাডমিন ভিউতে স্যুইচ করা হয়েছে।', 'info');
+        }
+      });
+
+      document.getElementById('logout-btn')?.addEventListener('click', async () => {
+        await flushLedgerToCloud(appState.ledger, { silent: true });
+        appState.session.loggedIn = false;
+        saveSession();
+        render();
+        showToast('লগআউট সম্পন্ন হয়েছে। আপনার লাইভ স্টক অক্ষত ও সংরক্ষিত আছে।', 'info');
+      });
+    }
+
+    function bindCategoryBatchControls(onSubmitForm) {
+      document.querySelectorAll('.batch-cat-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.session.batchCategory = btn.dataset.batchCat;
+          saveSession();
+          render();
+        });
+      });
+
+      document.querySelectorAll('.qty-step-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = btn.closest('div');
+          const input = row?.querySelector('.batch-qty-input');
+          if (!input) return;
+          const step = Number(btn.dataset.step || 0);
+          const current = Math.max(0, Math.floor(Number(input.value || 0)));
+          const maxVal = input.hasAttribute('max') ? Number(input.getAttribute('max')) : Infinity;
+          const next = Math.max(0, Math.min(maxVal, current + step));
+          input.value = next > 0 ? String(next) : '';
+        });
+      });
+
+      document.querySelectorAll('.clear-batch-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const form = btn.closest('form');
+          form?.querySelectorAll('.batch-qty-input').forEach((inp) => {
+            inp.value = '';
+          });
+        });
+      });
+
+      const forms = document.querySelectorAll(
+        '#admin-receive-form, #admin-distribute-form, #admin-adm-return-form, #staff-faulty-form, #staff-return-req-form'
+      );
+      forms.forEach((form) => {
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          await onSubmitForm(form);
+        });
+      });
+    }
+
+    function collectBatchEntries(form) {
+      const entries = {};
+      form.querySelectorAll('.batch-qty-input').forEach((inp) => {
+        const partName = inp.dataset.partName;
+        const val = Math.floor(Number(inp.value || 0));
+        if (partName && val > 0) {
+          entries[partName] = val;
+        }
+      });
+      return entries;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      render();
+      initFirebaseAndSubscribe();
+    });
+  </script>
+</body>
+</html>
